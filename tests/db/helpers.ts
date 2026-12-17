@@ -1,7 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { Client } from 'pg';
 import type { Kysely } from 'kysely';
+import { readFileSync } from 'node:fs';
 import { afterAll } from 'vitest';
+import { parseGedcom } from '../../src/gedcom/parse';
+import { toStored } from '../../src/gedcom/store';
+import { emptyStored } from '../../src/gedcom/node';
+import type { Member } from '../../src/server/access';
+import { withAction } from '../../src/server/dal/action';
+import { saveStored } from '../../src/server/dal/tree';
 import { makeDb } from '../../src/db/client';
 import type { Database } from '../../src/db/schema';
 import { adminUrl, urlFor } from './urls';
@@ -32,3 +39,17 @@ afterAll(async () => {
   }
   await admin.end();
 });
+
+export const owner: Member = { id: 'local-owner', name: 'Local owner', role: 'owner' };
+export const editor: Member = { id: 'local-editor', name: 'Local editor', role: 'editor' };
+export const viewer: Member = { id: 'local-viewer', name: 'Local viewer', role: 'viewer' };
+export const EMPTY = emptyStored();
+
+/** A fresh database holding this GEDCOM text, saved in one import action with the file's own ids. */
+export async function seededText(text: string): Promise<Kysely<Database>> {
+  const d = await freshDb();
+  const { stored } = toStored(parseGedcom(text));
+  await withAction(d, owner, { kind: 'import', summary: 'seed' }, (tx) => saveStored(tx, EMPTY, stored));
+  return d;
+}
+export const seeded = (file: string) => seededText(readFileSync(`tests/fixtures/${file}`, 'utf8'));

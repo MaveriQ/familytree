@@ -12,6 +12,11 @@ import { toStored } from '@/gedcom/store';
 import { writeGedcom } from '@/gedcom/write';
 import { expectedFrom, layoutProblems } from './layout-checks';
 import { sameMeaning } from './gedcom-meaning';
+import { seededText, owner } from './db/helpers';
+import { exportFor } from '@/server/dal/export';
+import { loadStored } from '@/server/dal/tree';
+import { storedToTree } from '@/gedcom/derive';
+import { toData } from '@/domain/tree';
 
 const dir = process.env.FAMILY_DATA_DIR ?? '../data';
 const expectedPath = path.join(dir, 'expected.json');
@@ -74,5 +79,19 @@ describe.skipIf(!present)('the real files, written back', () => {
     const file = parseGedcom(text);
     const out = writeGedcom(toStored(file).stored, file.version.startsWith('7') ? '7.0' : '5.5.1').text;
     expect(sameMeaning(text, out)).toEqual([]);
+  });
+});
+
+describe.skipIf(!present)('the real combined file through the database', () => {
+  test('saved, loaded and exported it still says the same, and survives a second trip', async () => {
+    const text = readFileSync(path.join(dir, 'family-tree-combined.ged'), 'utf8');
+    const d = await seededText(text);
+    const t = storedToTree(await loadStored(d));
+    expect([t.people.size, t.families.size]).toEqual([56, 15]);
+    const own = parseGedcom(text).version.startsWith('7') ? '7.0' : '5.5.1';
+    expect(sameMeaning(text, (await exportFor(d, owner, own, 'include')).text)).toEqual([]);
+    const out = await exportFor(d, owner, '7.0', 'include');
+    const again = await seededText(out.text);
+    expect(toData(storedToTree(await loadStored(again)))).toEqual(toData(t));
   });
 });
