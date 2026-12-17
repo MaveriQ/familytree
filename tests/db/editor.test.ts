@@ -66,3 +66,18 @@ test('search results never use a viewer’s hidden alternate names', async () =>
   expect((await findPeople(db, viewer, 'Secret Alias')).results).toEqual([]);
   expect((await findPeople(db, viewer, 'Visible Example')).results.map((row) => row.id)).toEqual([person]);
 });
+
+test('adds a dated occupation and retains its payload when editing the date', async () => {
+  const db = await migratedEmptyDb();
+  const person = await addRelative(db, actor, { name: 'Sample Example' }, 0);
+  const token = (await detailsFor(db, actor, person))!.token!;
+  await patchDetail(db, actor, person, undefined, token,
+    { tag: 'OCCU', index: -1, description: 'Carpenter', date: 'about 1930', place: 'Somewhere' });
+  const details = (await detailsFor(db, actor, person))!;
+  const occupation = details.rows.find((row) => row.tag === 'OCCU')!;
+  expect(occupation).toMatchObject({ value: 'Carpenter', date: 'ABT 1930', place: 'Somewhere' });
+  await patchDetail(db, actor, person, undefined, details.token!,
+    { tag: 'OCCU', index: occupation.index, date: 'after the move', place: 'Somewhere' });
+  expect((await detailsFor(db, actor, person))!.rows.find((row) => row.tag === 'OCCU'))
+    .toMatchObject({ value: 'Carpenter', date: 'after the move' });
+});

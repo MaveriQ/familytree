@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { personDetails, saveDetail, saveRelative } from '@/app/editor/actions';
+import { availableFacts, factPayload } from '@/edit/facts';
 import type { Relationship } from '@/edit/relative';
 import type { Tree } from '@/domain/types';
 import PersonSearch from './PersonSearch';
@@ -33,7 +34,9 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
     try {
       const result = await saveDetail(id, family, details.token, text
         ? { tag: draft.tag as 'NAME' | 'SEX' | 'NOTE', index: draft.index, value: draft.value }
-        : { tag: draft.tag, index: draft.index, date: draft.date, place: draft.place, reveal });
+        : { tag: draft.tag, index: draft.index, date: draft.date, place: draft.place, reveal,
+          description: factPayload(draft.tag) !== 'event' && draft.value !== details.rows.find((row) => row.index === draft.index)?.value ? draft.value : undefined,
+          classification: draft.classification !== details.rows.find((row) => row.index === draft.index)?.classification ? draft.classification : undefined });
       if (!result.ok) { setMessage(result.error); return; }
       setDetails(await personDetails(id, family));
       edit(null);
@@ -50,10 +53,16 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
       {row.editable && <button type="button" onClick={() => change(row)}>Edit {row.label}</button>}
     </li>)}</ul>}
     {details?.token && !draft && <div className="editor-buttons">
-      {(family ? ['MARR', 'DIV', 'ENGA'] : ['NAME', 'BIRT', 'DEAT', 'BURI', 'CREM', 'NOTE']).map((tag) => {
+      {!family && ['NAME', 'NOTE'].map((tag) => {
         const label = ({ MARR: 'marriage', DIV: 'divorce', ENGA: 'engagement', NAME: 'name', BIRT: 'birth', DEAT: 'death', BURI: 'burial', CREM: 'cremation', NOTE: 'note' } as Record<string, string>)[tag];
-        return <button type="button" key={tag} onClick={() => change({ index: -1, tag, label, value: '', date: '', place: '', editable: true })}>Add {label}</button>;
+        return <button type="button" key={tag} onClick={() => change({ index: -1, tag, label, value: '', date: '', place: '', editable: true, classification: undefined })}>Add {label}</button>;
       })}
+      <label>Add a fact <select value="" onChange={(event) => {
+        const fact = availableFacts(!!family).find(([tag]) => tag === event.target.value);
+        if (fact) change({ index: -1, tag: fact[0], label: fact[1], value: '', date: '', place: '', editable: true, classification: undefined });
+      }}><option value="">Choose a fact</option>
+        {availableFacts(!!family).map(([tag, label]) => <option key={tag} value={tag}>{label}</option>)}
+      </select></label>
     </div>}
     {draft && <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
       {draft.tag === 'SEX' ? <label>Sex <select value={draft.value} onChange={(event) => edit({ ...draft, value: event.target.value })}>
@@ -61,6 +70,11 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
       </select></label> : text ? <label>{draft.label}
         <textarea required value={draft.value} onChange={(event) => edit({ ...draft, value: event.target.value })} />
       </label> : <>
+        {factPayload(draft.tag) !== 'event' && <label>{draft.label} <input required value={draft.value}
+          onChange={(event) => edit({ ...draft, value: event.target.value })} /></label>}
+        {(['EVEN', 'FACT'].includes(draft.tag) || draft.classification) && <label>Classification
+          <input required value={draft.classification ?? ''} onChange={(event) => edit({ ...draft, classification: event.target.value })} />
+        </label>}
         <label>Date <input value={draft.date} onChange={(event) => edit({ ...draft, date: event.target.value })} /></label>
         <label>Place <input value={draft.place} onChange={(event) => edit({ ...draft, place: event.target.value })} /></label>
       </>}

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { Database } from '@/db/schema';
+import { allowedFact, factPayload } from '@/edit/facts';
 import { dateInput, displayDate } from '@/edit/dates';
 import { childLink, childrenIn, introducesCycle, type Relationship } from '@/edit/relative';
 import { personOf, storedToTree } from '@/gedcom/derive';
@@ -16,7 +17,6 @@ const unit = (tag: string, value: string): Unit => ({ dialect: '7.0', node: { ta
 const idFor = (prefix: string) => prefix + randomUUID().replaceAll('-', '');
 type TextField = { tag: 'NAME' | 'SEX' | 'NOTE'; index: number; value: string };
 type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string };
-const familyFacts = new Set(['ANUL', 'CENS', 'DIV', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARR', 'MARS', 'EVEN', 'NCHI', 'RESI', 'FACT']);
 
 function digest(units: Unit[]) {
   return createHash('sha256').update(JSON.stringify(units)).digest('hex');
@@ -54,13 +54,14 @@ export async function detailsFor(db: Kysely<Database>, member: Member, id: strin
         date: displayDate(node.children.find((n) => n.tag === 'DATE')),
         place: node.children.find((n) => n.tag === 'PLAC')?.value ?? '',
         editable: editable && !node.ref && !node.dangling,
+        classification: node.children.find((n) => n.tag === 'TYPE')?.value,
       }];
     }),
   };
 }
 
 export async function patchDetail(db: Kysely<Database>, member: Member, id: string, familyId: string | undefined,
-  token: string, patch: TextField | { tag: string; index: number; date: string; place: string; reveal?: boolean }) {
+  token: string, patch: TextField | { tag: string; index: number; date: string; place: string; description?: string; classification?: string; reveal?: boolean }) {
   requireEdit(member);
   if (!patch || !Number.isSafeInteger(patch.index) || patch.index < -1 || typeof token !== 'string') throw new AccessError('Invalid edit.');
   await withAction(db, member, { kind: 'edit', summary: 'Edited family tree details' }, async (tx) => {
@@ -86,17 +87,28 @@ export async function patchDetail(db: Kysely<Database>, member: Member, id: stri
       field.node.value = text;
       if (!existing) record.units.push(field);
     } else {
-      if (!Object.hasOwn(FACT_LABELS, patch.tag) || (familyId && !familyFacts.has(patch.tag)) ||
-          (!familyId && ['ANUL', 'DIV', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARR', 'MARS'].includes(patch.tag)) ||
+      if (!allowedFact(patch.tag, !!familyId) ||
           typeof patch.date !== 'string' || typeof patch.place !== 'string' ||
           patch.date.length > 200 || patch.place.length > 300 || /[\r\n\0]/.test(patch.date + patch.place)) {
         throw new AccessError('Invalid fact.');
       }
-      if (!existing && !['BIRT', 'DEAT', 'MARR', 'DIV', 'CHR', 'BURI', 'CREM', 'ENGA'].includes(patch.tag)) {
-        throw new AccessError('Choose an existing occurrence of this fact.');
-      }
-      if (!existing && !patch.date.trim() && !patch.place.trim()) throw new AccessError('Enter a date or place.');
       const field = existing ?? unit(patch.tag, '');
+      const payload = factPayload(patch.tag);
+      if (patch.description !== undefined || (!existing && payload !== 'event')) {
+        if (!validText(patch.description, 2000)) throw new AccessError('Enter the fact value.');
+        if (payload === 'number' && !/^\d+$/.test(patch.description.trim())) throw new AccessError('Enter a whole number.');
+        if (payload === 'event') throw new AccessError('Use the date or place to describe this event.');
+        field.node.value = patch.description.trim();
+      }
+      if (!existing && payload === 'event' && !patch.date.trim() && !patch.place.trim()) {
+        throw new AccessError('Enter a date or place.');
+      }
+      if (patch.classification !== undefined || (!existing && ['EVEN', 'FACT'].includes(patch.tag))) {
+        if (!validText(patch.classification, 160)) throw new AccessError('Enter a classification.');
+        const type = field.node.children.find((child) => child.tag === 'TYPE');
+        if (type) type.value = patch.classification.trim();
+        else field.node.children.push({ tag: 'TYPE', value: patch.classification.trim(), children: [] });
+      }
       for (const [tag, value] of [['DATE', patch.date.trim()], ['PLAC', patch.place.trim()]]) {
         const old = field.node.children.find((n) => n.tag === tag);
         if ((tag === 'DATE' ? displayDate(old) : old?.value ?? '') === value) continue;
