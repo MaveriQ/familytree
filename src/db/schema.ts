@@ -1,10 +1,20 @@
 import type { ColumnType, Generated } from 'kysely';
 
+/** A column the database fills in when it is left out on insert. */
+type Opt<T> = ColumnType<T, T | undefined, T>;
+export type MemberStatus = 'invited' | 'active' | 'removed' | 'cancelled';
+
 /** jsonb: read back as parsed JSON, written as a JSON string. */
 type Json<T = unknown> = ColumnType<T, string, string>;
 
 export interface Database {
-  members: { id: string; name: string; role: 'owner' | 'editor' | 'viewer' };
+  members: {
+    id: string; name: string; role: 'owner' | 'editor' | 'viewer';
+    email: Opt<string | null>; status: Opt<MemberStatus>; clerk_user_id: Opt<string | null>; clerk_invitation_id: Opt<string | null>;
+    invited_by: Opt<string | null>; invited_at: Opt<Date | null>; expires_at: Opt<Date | null>; joined_at: Opt<Date | null>;
+    removed_at: Opt<Date | null>; revision: Opt<number>; previous_clerk_user_id: Opt<string | null>;
+  };
+  pending_revocations: { clerk_invitation_id: string; failed_at: Generated<Date> };
   tree_info: {
     id: number; store_key: string; start_person: string | null;
     header: Json; schema: Json;

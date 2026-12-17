@@ -3,7 +3,7 @@ import type { Database } from '@/db/schema';
 import type { Member } from '../access';
 
 export type Tx = Transaction<Database>;
-export interface ActionInfo { kind: 'import' | 'mark-deceased'; summary: string; importId?: number }
+export interface ActionInfo { kind: 'import' | 'mark-deceased' | 'access'; summary: string; importId?: number }
 /** The tree changed since the caller looked at it. */
 export class StaleError extends Error {
   constructor() { super('The tree changed after you looked at it.'); this.name = 'StaleError'; }
