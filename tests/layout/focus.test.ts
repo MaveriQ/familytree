@@ -52,3 +52,17 @@ test('alone', () => {
   const l = layoutFocus(makeTree({ a: { partners: ['Solo'] } }), 'Solo', new Set());
   expect([l.boxes.length, l.lines.length]).toEqual([1, 0]);
 });
+
+const finite = (l: ReturnType<typeof layoutFocus>) =>
+  [...l.boxes.flatMap(b => [b.x, b.y]), ...Object.values(l.bounds)].every(Number.isFinite);
+test('a child whose only parent is the grandparents\' child gets real positions', () => {
+  const t = makeTree({ b: { partners: ['Rana'], children: ['Adam'] }, a: { partners: ['Omar', 'Huda'], children: ['Rana', 'Adam:adopted'] } });
+  for (const who of ['Omar', 'Adam', 'Rana']) expect(finite(layoutFocus(t, who, new Set()))).toBe(true);
+});
+// Known unresolved: a line that has to pass beside a box in the row between its ends goes through it.
+// Shown to Haris as unresolved. When fixed, this test starts passing and the suite says so.
+test.fails('uncle and niece, seen from the husband (Musa)', () => expect(problems(uncleNiece, 'Musa')).toEqual([]));
+test.fails('grandparents adopt a grandchild, seen from a grandparent', () => {
+  const t = makeTree({ f1: { partners: ['Omar', 'Huda'], children: ['Rana', 'Adam:adopted'] }, f2: { partners: ['Tariq', 'Rana'], children: ['Adam'] } });
+  expect(problems(t, 'Omar')).toEqual([]);
+});

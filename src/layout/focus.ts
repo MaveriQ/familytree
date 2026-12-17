@@ -145,6 +145,8 @@ function placeMembers(tree: Tree, m: FocusMembers): Layout {
     return (l.x + l.w / 2 + r.x - r.w / 2) / 2;
   };
   const earlyJunctionX = (fam: Fam): number | null => {
+    // A partner that is not placed yet (it sits in the row being placed) has no position to hang from.
+    if (fam.vp.some((p) => Number.isNaN(items.get(p)!.x))) return null;
     if (fam.vp.length === 2) {
       return adjacent(fam.vp[0], fam.vp[1]) ? midX(fam.vp[0], fam.vp[1]) : (items.get(fam.vp[0])!.x + items.get(fam.vp[1])!.x) / 2;
     }

@@ -16,6 +16,8 @@ export interface PersonPanelProps {
   onSetMe: (id: string | null) => void;
   /** Tapping the name, used to open the panel on a phone. */
   onHeadingClick?: () => void;
+  /** Whether the phone panel is open, for the heading button. */
+  open?: boolean;
   children?: ReactNode;
 }
 
@@ -30,14 +32,18 @@ function People({ tree, ids, onSelect }: { tree: Tree; ids: string[]; onSelect: 
   );
 }
 
-export default function PersonPanel({ tree, personId, me, onSelect, onSetMe, onHeadingClick, children }: PersonPanelProps) {
+export default function PersonPanel({ tree, personId, me, onSelect, onSetMe, onHeadingClick, open, children }: PersonPanelProps) {
   const p = tree.people.get(personId);
   if (!p) return null;
   const parents = [...new Set(familiesAsChild(tree, personId).flatMap((f) => f.partners))];
   const relation = me && me !== personId ? relationToMe(tree, me, personId) : null;
   return (
     <>
-      <h2 dir="auto" onClick={onHeadingClick}>{p.name}</h2>
+      <h2 dir="auto">
+        {onHeadingClick
+          ? <button type="button" className="heading-button" aria-expanded={open ?? false} onClick={onHeadingClick}>{p.name}</button>
+          : p.name}
+      </h2>
       {p.otherNames.length > 0 && <p dir="auto">Also known as {p.otherNames.join(', ')}</p>}
       <dl>
         <dt>Sex</dt><dd>{SEX[p.sex]}</dd>

@@ -112,3 +112,9 @@ test('own ancestor is reported, not fatal', () => {
   expect(tree.people.size).toBe(2);
   expect(problems.map(p => p.personId).sort()).toEqual(['A', 'B']);
 });
+
+test('a later DEAT or MARR record counts too', () => {
+  expect(person('1 NAME A', '1 DEAT', '1 DEAT Y').living).toBe('deceased');
+  const r = build('0 @I1@ INDI', '1 FAMS @F1@', '0 @I2@ INDI', '1 FAMS @F1@', '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 MARR', '1 MARR', '2 DATE 1984');
+  expect(r.tree.families.get('F1')!.coupleStatus).toBe('married');
+});

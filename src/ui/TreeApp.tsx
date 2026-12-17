@@ -77,6 +77,7 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
   const [explain, setExplain] = useState<string | null>(null);
   const [showProblems, setShowProblems] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [wholeFailed, setWholeFailed] = useState(false);
   const [whole, setWhole] = useState<{ tree: Tree; layout: Layout } | null>(null);
 
   const setMe = (id: string | null) => {
@@ -89,7 +90,7 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
   useEffect(() => {
     if (mode !== 'whole') return;
     let live = true;
-    layoutWhole(tree).then((layout) => { if (live) setWhole({ tree, layout }); });
+    layoutWhole(tree).then((layout) => { if (live) setWhole({ tree, layout }); }).catch(() => { if (live) setWholeFailed(true); });
     return () => { live = false; };
   }, [mode, tree]);
 
@@ -151,10 +152,12 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
           {mounted && mode === 'whole' && wholeReady && (
             <TreeCanvas key="whole" tree={tree} layout={wholeReady} selected={selected} onSelect={select} onOpenFold={openFold} onOpenCouple={openCouple} viewKey={`whole:${married}`} />
           )}
-          {mode === 'whole' && !wholeReady && <div className="loading">Laying out the whole tree…</div>}
+          {mode === 'whole' && !wholeReady && (
+            <div className="loading">{wholeFailed ? "The whole tree couldn't be drawn. Try Around a person instead." : 'Laying out the whole tree…'}</div>
+          )}
         </div>
         <aside className={`panel${panelOpen ? ' open' : ''}`} data-testid="panel">
-          <PersonPanel tree={tree} personId={selected} me={me} onSelect={select} onSetMe={setMe} onHeadingClick={() => setPanelOpen((v) => !v)}>
+          <PersonPanel tree={tree} personId={selected} me={me} onSelect={select} onSetMe={setMe} onHeadingClick={() => setPanelOpen((v) => !v)} open={panelOpen}>
             {explain && <Explanation tree={tree} familyId={explain} />}
           </PersonPanel>
         </aside>

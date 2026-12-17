@@ -10,9 +10,8 @@ const SEXES: Record<string, Sex> = { M: 'male', F: 'female', X: 'other', U: 'unk
 const PEDI: Record<string, ParentLink> = { birth: 'birth', adopted: 'adopted', foster: 'foster' };
 
 function livingOf(rec: GedcomRecord): Person['living'] {
-  const deat = rec.children.find((c) => c.tag === 'DEAT');
   const deceased =
-    (deat && (deat.value?.trim().toUpperCase() === 'Y' || deat.children.some((c) => c.tag === 'DATE' || c.tag === 'PLAC'))) ||
+    rec.children.some((c) => c.tag === 'DEAT' && (c.value?.trim().toUpperCase() === 'Y' || c.children.some((x) => x.tag === 'DATE' || x.tag === 'PLAC'))) ||
     rec.children.some((c) => c.tag === 'BURI' || c.tag === 'CREM');
   if (deceased) return 'deceased';
   if (rec.children.some((c) => c.tag === 'NO' && c.value?.trim().toUpperCase() === 'DEAT')) return 'living';
@@ -115,9 +114,9 @@ export function toTree(file: GedcomFile): { tree: Tree; problems: Problem[] } {
       }
     }
 
-    const marr = rec.children.find((c) => c.tag === 'MARR');
-    const coupleStatus: CoupleStatus =
-      marr && (marr.value?.trim().toUpperCase() === 'Y' || marr.children.length > 0) ? 'married' : 'not-stated';
+    const coupleStatus: CoupleStatus = rec.children.some(
+      (c) => c.tag === 'MARR' && (c.value?.trim().toUpperCase() === 'Y' || c.children.length > 0),
+    ) ? 'married' : 'not-stated';
     families.set(fid, { id: fid, partners, children, coupleStatus });
   }
 
