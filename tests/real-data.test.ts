@@ -7,6 +7,7 @@ import { relationToMe } from '@/domain/relation';
 import { toTree } from '@/gedcom/to-tree';
 import { focusMembers } from '@/layout/focus-members';
 import { layoutFocus } from '@/layout/focus';
+import { layoutWhole } from '@/layout/whole';
 import { expectedFrom, layoutProblems } from './layout-checks';
 
 const dir = process.env.FAMILY_DATA_DIR ?? '../data';
@@ -48,4 +49,18 @@ describe.skipIf(!present)('the around-a-person layout for everyone in the combin
     }
     expect(failures).toEqual([]);
   });
+});
+
+describe.skipIf(!present)('the whole-tree layout of the combined file', () => {
+  test('every rule holds and the counts match', async () => {
+    const { tree } = load('family-tree-combined.ged');
+    const layout = await layoutWhole(tree);
+    expect(layoutProblems(layout, expectedFrom(tree, [...tree.people.keys()], []))).toEqual([]);
+    expect({
+      people: new Set(layout.boxes.map((b) => b.personId)).size,
+      junctions: layout.junctions.length,
+      couples: layout.lines.filter((l) => l.kind === 'couple').length,
+      children: layout.lines.filter((l) => l.kind === 'child').length,
+    }).toEqual(expected.whole);
+  }, 20000);
 });

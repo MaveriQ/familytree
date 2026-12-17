@@ -131,7 +131,11 @@ export function layoutProblems(layout: Layout, expected: Expected): string[] {
       const child = boxRect.get(l.people[0]);
       if (!child) { out.push(`Child line ${l.id} goes to someone who isn't drawn`); continue; }
       if (!j) out.push(`Child line ${l.id} has no junction`);
-      else if (!near(first, [j.x, j.y])) out.push(`Child line ${l.id} does not start at the junction of ${l.familyId}`);
+      else {
+        // A family with one partner may draw the partner's own edge as the first part of the child line.
+        const fromPartner = onPolyline(pts, [j.x, j.y]) && [...boxRect.values()].some((r) => r.owner !== l.people[0] && onBoundary(r, first));
+        if (!near(first, [j.x, j.y]) && !fromPartner) out.push(`Child line ${l.id} does not start at the junction of ${l.familyId}`);
+      }
       const target = pillOf.get(l.people[0]) ?? child;
       if (!near(last, [(target.x0 + target.x1) / 2, target.y0])) out.push(`Child line ${l.id} does not end at the top of ${l.people[0]}`);
     }
