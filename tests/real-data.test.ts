@@ -8,7 +8,10 @@ import { toTree } from '@/gedcom/to-tree';
 import { focusMembers } from '@/layout/focus-members';
 import { layoutFocus } from '@/layout/focus';
 import { layoutWhole } from '@/layout/whole';
+import { toStored } from '@/gedcom/store';
+import { writeGedcom } from '@/gedcom/write';
 import { expectedFrom, layoutProblems } from './layout-checks';
+import { sameMeaning } from './gedcom-meaning';
 
 const dir = process.env.FAMILY_DATA_DIR ?? '../data';
 const expectedPath = path.join(dir, 'expected.json');
@@ -63,4 +66,13 @@ describe.skipIf(!present)('the whole-tree layout of the combined file', () => {
       children: layout.lines.filter((l) => l.kind === 'child').length,
     }).toEqual(expected.whole);
   }, 20000);
+});
+
+describe.skipIf(!present)('the real files, written back', () => {
+  test.each((expected?.roundTrip ?? []) as string[])('file %s comes back with the same meaning in its own version', (name) => {
+    const text = readFileSync(path.join(dir, name), 'utf8');
+    const file = parseGedcom(text);
+    const out = writeGedcom(toStored(file).stored, file.version.startsWith('7') ? '7.0' : '5.5.1').text;
+    expect(sameMeaning(text, out)).toEqual([]);
+  });
 });
