@@ -76,3 +76,63 @@ test('lines are drawn underneath boxes and pills', async ({ page }) => {
   });
   expect(layers.node).toBeGreaterThan(layers.lines);
 });
+
+const selectedInView = async (page: Page) => {
+  const canvas = (await page.getByTestId('tree').boundingBox())!;
+  const b = (await page.locator('[data-person].selected').boundingBox())!;
+  return b.x >= canvas.x - 1 && b.y >= canvas.y - 1 && b.x + b.width <= canvas.x + canvas.width + 1 && b.y + b.height <= canvas.y + canvas.height + 1;
+};
+test('opening the phone panel keeps the selected person in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect.poll(() => selectedInView(page)).toBe(true);
+  await page.getByRole('button', { name: 'married · first cousins' }).click(); // opens the panel
+  await expect(page.getByTestId('panel').getByText('are sisters')).toBeVisible();
+  await expect.poll(() => selectedInView(page)).toBe(true);
+  await page.getByTestId('panel').getByRole('button', { name: 'Adam Aziz' }).first().click(); // collapse again
+  await expect.poll(() => selectedInView(page)).toBe(true);
+});
+test('narrowing the window keeps the selected person in view', async ({ page }) => {
+  await page.goto('/');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => selectedInView(page)).toBe(true);
+});
+test('choosing an off-screen person from the panel in the whole tree brings them into view', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Whole tree' }).click();
+  await expect(page.getByTestId('tree').locator('[data-person]')).toHaveCount(17);
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.getByTestId('panel').getByRole('button', { name: 'Omar Aziz' }).or(page.getByTestId('panel').getByRole('button', { name: 'Tariq Aziz' })).first().click();
+  await expect.poll(() => selectedInView(page)).toBe(true);
+});
+test('a new selection on the phone starts the panel at the top', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByTestId('panel').getByRole('heading', { name: 'Adam Aziz' }).click(); // open
+  await page.getByTestId('panel').evaluate(el => { el.scrollTop = 400; });
+  await page.getByTestId('panel').getByRole('button', { name: 'Rana Aziz' }).click();
+  await expect(page.getByRole('heading', { name: 'Rana Aziz' })).toBeVisible();
+  expect(await page.getByTestId('panel').evaluate(el => el.scrollTop)).toBe(0);
+});
+test('a way back to a readable size after Fit', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Whole tree' }).click();
+  await expect(page.getByTestId('tree').locator('[data-person]')).toHaveCount(17);
+  await page.getByRole('button', { name: 'Fit' }).click();
+  const small = (await page.locator('[data-person].selected').boundingBox())!.width;
+  await page.getByRole('button', { name: 'Selected person' }).click();
+  await expect.poll(async () => (await page.locator('[data-person].selected').boundingBox())!.width).toBeGreaterThan(small * 1.2);
+  await expect.poll(() => selectedInView(page)).toBe(true);
+});
+test('no denial for someone with no calculated relationship', async ({ page }) => {
+  await page.goto('/');
+  await box(page, 'یوسف خان').click();
+  await page.getByRole('button', { name: 'This is me' }).click();
+  const panel = page.getByTestId('panel');
+  await panel.getByRole('button', { name: 'Noor Aziz' }).click();
+  await panel.getByRole('button', { name: 'Adam Aziz' }).click();
+  await panel.getByRole('button', { name: 'Tariq Aziz' }).click();
+  await expect(page.getByRole('heading', { name: 'Tariq Aziz' })).toBeVisible();
+  await expect(panel).not.toContainText('Not related by blood or marriage');
+});

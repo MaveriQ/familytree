@@ -26,9 +26,10 @@ button { font: inherit; color: inherit; }
 @media (min-width: 768px) {
   .main { flex-direction: row; }
   .panel { width: 300px; max-height: none; border-top: 0; border-left: 1px solid #d4ddd5; padding: 16px; }
+  .panel h2 { top: -16px; }
   .panel.open { max-height: none; }
 }
-.panel h2 { font-size: 18px; margin: 0 0 4px; }
+.panel h2 { font-size: 18px; margin: 0 0 4px; position: sticky; top: -10px; background: #fff; padding: 0 0 4px; z-index: 2; }
 .heading-button { all: unset; display: block; width: 100%; cursor: pointer; font-weight: inherit; }
 .heading-button:focus-visible { outline: 2px solid #1f6b4a; outline-offset: 2px; }
 .panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #5d7167; margin: 14px 0 4px; }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { findKinship } from '@/domain/kinship';
 import { birthFamily, familiesAsChild, fromData, markCouplesMarried } from '@/domain/tree';
 import type { Tree, TreeData } from '@/domain/types';
@@ -80,6 +80,10 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
   const [wholeFailed, setWholeFailed] = useState(false);
   const [whole, setWhole] = useState<{ tree: Tree; layout: Layout } | null>(null);
 
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => { panelRef.current?.scrollTo({ top: 0 }); }, [selected]); // a new person starts at the top
+  useEffect(() => { if (explain) panelRef.current?.querySelector('.explain')?.scrollIntoView({ block: 'nearest' }); }, [explain]);
+
   const setMe = (id: string | null) => {
     setPicked(selected); // keep looking at the same person
     store(meKey, id);
@@ -156,7 +160,7 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
             <div className="loading">{wholeFailed ? "The whole tree couldn't be drawn. Try Around a person instead." : 'Laying out the whole tree…'}</div>
           )}
         </div>
-        <aside className={`panel${panelOpen ? ' open' : ''}`} data-testid="panel">
+        <aside ref={panelRef} className={`panel${panelOpen ? ' open' : ''}`} data-testid="panel">
           <PersonPanel tree={tree} personId={selected} me={me} onSelect={select} onSetMe={setMe} onHeadingClick={() => setPanelOpen((v) => !v)} open={panelOpen}>
             {explain && <Explanation tree={tree} familyId={explain} />}
           </PersonPanel>

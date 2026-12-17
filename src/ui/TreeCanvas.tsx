@@ -1,7 +1,7 @@
 'use client';
 
 import '@xyflow/react/dist/style.css';
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ReactFlow, ReactFlowProvider, ViewportPortal, useReactFlow, useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import type { Sex, Tree } from '@/domain/types';
 import { BOX, type Layout } from '@/layout/types';
@@ -61,7 +61,7 @@ function LabelNode({ data }: NodeProps) {
 const nodeTypes = { person: PersonNode, fold: FoldNode, pill: PillNode, label: LabelNode };
 
 function Viewport({ layout, selected, viewKey }: { layout: Layout; selected: string; viewKey: string }) {
-  const { setViewport, zoomIn, zoomOut } = useReactFlow();
+  const { setViewport, getViewport, zoomIn, zoomOut } = useReactFlow();
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
   const ready = width > 0 && height > 0;
@@ -76,17 +76,43 @@ function Viewport({ layout, selected, viewKey }: { layout: Layout; selected: str
     const b = layout.bounds, pad = 32;
     const zoom = Math.min((width - 2 * pad) / b.w, (height - 2 * pad) / b.h, 1.2);
     if (zoom >= MIN_START_ZOOM) { fitAll(); return; }
-    const me = layout.boxes.find((x) => x.personId === selected) ?? layout.boxes[0];
     void setViewport({ zoom: MIN_START_ZOOM, x: width / 2 - MIN_START_ZOOM * me.x, y: height / 2 - MIN_START_ZOOM * me.y });
     // Only when the view changes, not on every resize or click inside it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey, ready]);
+
+  const me = layout.boxes.find((x) => x.personId === selected) ?? layout.boxes[0];
+
+  // Keep the selected person on screen when the selection or the canvas size changes:
+  // keep the zoom, and pan only as far as needed.
+  const lastKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    if (lastKey.current !== viewKey) { lastKey.current = viewKey; return; } // the view was just placed
+    const v = getViewport();
+    const margin = 24;
+    const left = me.x * v.zoom + v.x - (BOX.w / 2) * v.zoom;
+    const right = left + BOX.w * v.zoom;
+    const top = me.y * v.zoom + v.y - (BOX.h / 2) * v.zoom;
+    const bottom = top + BOX.h * v.zoom;
+    let dx = 0, dy = 0;
+    if (left < margin) dx = margin - left; else if (right > width - margin) dx = width - margin - right;
+    if (top < margin) dy = margin - top; else if (bottom > height - margin) dy = height - margin - bottom;
+    if (dx || dy) void setViewport({ zoom: v.zoom, x: v.x + dx, y: v.y + dy }, { duration: 150 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, width, height]);
+
+  const centreOnPerson = () => {
+    const zoom = Math.max(getViewport().zoom, 0.9);
+    void setViewport({ zoom, x: width / 2 - zoom * me.x, y: height / 2 - zoom * me.y }, { duration: 150 });
+  };
 
   return (
     <div className="canvas-tools">
       <button type="button" onClick={() => void zoomIn()}>Zoom in</button>
       <button type="button" onClick={() => void zoomOut()}>Zoom out</button>
       <button type="button" onClick={fitAll}>Fit</button>
+      <button type="button" onClick={centreOnPerson}>Selected person</button>
     </div>
   );
 }

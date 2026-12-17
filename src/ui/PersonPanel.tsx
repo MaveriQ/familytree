@@ -51,12 +51,12 @@ export default function PersonPanel({ tree, personId, me, onSelect, onSetMe, onH
       </dl>
       {me === personId ? (
         <div className="relation"><strong>This is you</strong></div>
-      ) : me ? (
+      ) : relation ? (
         <div className="relation">
           <small>Relationship to me</small>
-          <strong>{relation ?? 'Not related by blood or marriage that we can see'}</strong>
+          <strong>{relation}</strong>
         </div>
-      ) : null}
+      ) : null /* nothing is shown when no relationship is worked out */}
       {me === personId
         ? <button type="button" className="link" onClick={() => onSetMe(null)}>This isn&apos;t me</button>
         : <button type="button" className="primary" onClick={() => onSetMe(personId)}>This is me</button>}
