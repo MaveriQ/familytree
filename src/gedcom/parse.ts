@@ -11,9 +11,11 @@ export class GedcomError extends Error {
 }
 
 const LINE = /^\s*(\d+)\s+(?:(@[^@\s]+@)\s+)?([A-Za-z0-9_]+)(?: (.*))?$/;
-const unescape = (v: string) => (v.startsWith('@@') ? v.slice(1) : v);
 
 export function parseGedcom(text: string): GedcomFile {
+  // 5.5.1 writes every @ as @@; 7.0 only a leading one.
+  const declared = /^\s*1\s+GEDC\b[\s\S]*?^\s*2\s+VERS\s+(\S+)/m.exec(text)?.[1] ?? '';
+  const unescape = declared.startsWith('7') ? (v: string) => (v.startsWith('@@') ? v.slice(1) : v) : (v: string) => v.replace(/@@/g, '@');
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const records: GedcomRecord[] = [];
   const stack: GedcomRecord[] = []; // stack[level] is the latest record at that level

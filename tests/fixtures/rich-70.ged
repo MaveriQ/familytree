@@ -1,0 +1,75 @@
+0 HEAD
+1 GEDC
+2 VERS 7.0
+1 SCHMA
+2 TAG _MILT https://example.org/milt
+2 TAG _HOBBY https://example.org/hobby
+1 COPR Invented for tests
+1 LANG en
+1 SUBM @U1@
+0 @U1@ SUBM
+1 NAME Test Submitter
+0 @I1@ INDI
+1 NAME Maren /Hart/
+1 SEX F
+1 UID 11111111-1111-4111-8111-111111111111
+1 DEAT Y
+2 DATE 1990
+3 PHRASE autumn of 1990
+1 BURI
+2 PLAC Leeds
+1 SNOTE @N1@
+1 _MILT Served
+2 DATE 1950
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Lena /Hart/
+1 NAME Lenny /Hart/
+2 TYPE aka
+1 SEX F
+1 BIRT
+2 DATE 1960
+2 PLAC Leeds
+1 SNOTE @N2@
+1 SOUR @S1@
+2 PAGE 3
+1 _HOBBY chess
+1 FAMC @F1@
+1 FAMS @F2@
+0 @I3@ INDI
+1 NAME Tomas /Hart/
+1 SEX M
+1 DEAT Y
+1 FAMS @F1@
+0 @I4@ INDI
+1 NAME Pia /Moss/
+1 SEX F
+1 BURI
+1 SNOTE @N1@
+0 @I5@ INDI
+1 NAME Remy /Moss/
+1 SEX M
+1 NO DEAT
+1 FAMS @F2@
+0 @I6@ INDI
+1 NAME Sky /Moss/
+1 SEX X
+1 EXID abc123
+2 TYPE https://example.org/ids
+1 FAMC @F2@
+2 PEDI OTHER
+3 PHRASE stepchild by choice
+0 @F1@ FAM
+1 HUSB @I3@
+1 WIFE @I1@
+1 CHIL @I2@
+0 @F2@ FAM
+1 HUSB @I5@
+1 WIFE @I2@
+1 CHIL @I6@
+1 NO MARR
+0 @N1@ SNOTE Shared note text
+0 @N2@ SNOTE private note text
+0 @S1@ SOUR
+1 TITL Letters
+0 TRLR
