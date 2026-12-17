@@ -5,6 +5,7 @@ import type { InviteSender } from '../auth/invite-sender';
 import { roleWord, type Member, type Role } from '../access';
 import { AccessError } from '../errors';
 import { withAction, type Tx } from './action';
+import { withOperatorAction } from './operator';
 import { assertCan } from './tree';
 
 export const INVITE_DAYS = 14;
@@ -236,4 +237,56 @@ export async function acceptInvitation(
     },
   });
   return { id: row.id, name: joined.name, role: joined.role };
+}
+
+/**
+ * `npm run owner:claim`: hands the built-in owner to a real person, or resets a lost owner account. It runs through `withOperatorAction`,
+ * not `withAction`, because the owner row it changes is not an active member. It sends no email, and no page, route or action may import it.
+ * Which row and which case are decided under the lock: the first claim, a correction of a claim not yet accepted, or (with `relink`) a reset.
+ * A relink keeps the owner's name: it is the same person with a new address.
+ */
+export async function claimLocalOwner(
+  d: Kysely<Database>, who: { name: string; email: string }, opts: { relink?: true; now?: Date } = {},
+): Promise<'claimed' | 'corrected' | 'relinked'> {
+  const { name, email } = checked({ ...who, role: 'owner' });
+  const now = opts.now ?? new Date();
+  const TAKEN = 'The owner has already been claimed. Use the Members page instead.';
+  return withOperatorAction(d, async (tx) => {
+    const cols = ['id', 'name', 'role', 'status', 'clerk_user_id', 'previous_clerk_user_id', 'invited_by', 'joined_at'] as const;
+    const linked = await tx.selectFrom('members').select(cols).where('role', '=', 'owner').where('status', '=', 'active').where('clerk_user_id', 'is not', null).execute();
+    let target, how: 'claimed' | 'corrected' | 'relinked';
+    if (linked.length === 0) {
+      const first = await tx.selectFrom('members').select(cols).where('id', '=', 'local-owner').executeTakeFirst();
+      if (first && first.role === 'owner' && first.status === 'active' && !first.clerk_user_id && !first.previous_clerk_user_id) { target = first; how = 'claimed'; }
+      else {
+        const pending = (await tx.selectFrom('members').select(cols).where('role', '=', 'owner').where('status', '=', 'invited')
+          .where('clerk_user_id', 'is', null).where('invited_by', 'is', null).execute())
+          .filter((r) => r.joined_at === null || r.previous_clerk_user_id !== null);
+        if (pending.length !== 1) throw new AccessError(TAKEN);
+        target = pending[0]; how = 'corrected';
+      }
+    } else if (linked.length === 1 && opts.relink) { target = linked[0]; how = 'relinked'; }
+    else throw new AccessError(TAKEN);
+
+    const clash = await tx.selectFrom('members').select('status').where(({ eb, fn }) => eb(fn('lower', ['email']), '=', email))
+      .where('status', 'in', ['invited', 'active']).where('id', '<>', target.id).executeTakeFirst();
+    if (clash) throw new AccessError(clash.status === 'active' ? `${email} is already a member.` : `${email} has already been invited. You can send the invitation again from the list.`);
+
+    const shown = how === 'relinked' ? target.name : name;
+    const summary = how === 'claimed' ? `The first owner was set up: ${shown} (${email})`
+      : how === 'corrected' ? `The owner invitation was changed to ${shown} (${email})`
+      : `The owner's sign-in was reset for ${shown} (${email}). Previous account: ${target.clerk_user_id}`;
+    const t = target;
+    return {
+      actorId: t.id, summary,
+      run: async (tx2: Tx) => {
+        await tx2.updateTable('members').set((eb) => ({
+          name: shown, email, status: 'invited', invited_by: null, clerk_invitation_id: null,
+          invited_at: now, expires_at: new Date(now.getTime() + INVITE_DAYS * DAY), revision: eb('revision', '+', 1),
+          ...(how === 'relinked' ? { previous_clerk_user_id: t.clerk_user_id, clerk_user_id: null } : {}),
+        })).where('id', '=', t.id).execute();
+        return how;
+      },
+    };
+  });
 }
