@@ -1,36 +1,32 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Family tree viewer
 
-## Getting Started
+A read-only web app that opens a GEDCOM file and shows the family around one person, or the whole tree, with relationship labels such as "first cousins" and "your mother's sister".
 
-First, run the development server:
+**It has no sign-in. Keep it on your own computer.** Both the development and the production commands listen on `127.0.0.1` only, so nobody else on the network can reach it. Do not change that, and do not put it on a server, until sign-in has been added.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Start it with your own file
+
+```sh
+npm install
+npm run build
+FAMILY_FILE=/path/to/your-tree.ged npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open <http://127.0.0.1:3000>. Optional: `FAMILY_START=I35` opens on that person (the id from the file) instead of the first person in it. The file is read each time the page is opened, so the same build can open any file.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+"This is me" and "Show them as married" are remembered in your browser only, separately for each file. The app never changes the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+For development, use `npm run dev` in place of the build and start steps.
 
-## Learn More
+## Tests
 
-To learn more about Next.js, take a look at the following resources:
+```sh
+npm test            # unit tests (Vitest)
+npm run typecheck
+npm run lint
+npm run e2e         # browser tests (Playwright)
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The browser tests need Chromium: run `npx playwright install chromium` once. If you already have a Chromium installed, set `PLAYWRIGHT_CHROMIUM_PATH` to its executable instead.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`tests/real-data.test.ts` also checks your real files when they are available. It looks in `../data` (or the folder in `FAMILY_DATA_DIR`) for an `expected.json` and is skipped if there isn't one. Nothing from that folder is ever committed.

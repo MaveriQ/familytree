@@ -1,0 +1,167 @@
+'use client';
+
+import '@xyflow/react/dist/style.css';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { ReactFlow, ReactFlowProvider, ViewportPortal, useReactFlow, useViewportStore, type Node, type NodeProps } from '@xyflow/react';
+import type { Sex, Tree } from '@/domain/types';
+import { BOX, type Layout } from '@/layout/types';
+
+const SEX_COLOUR: Record<Sex, string> = { male: '#d9eafa', female: '#f8dce9', other: '#ffffff', unknown: '#ffffff' };
+const MIN_START_ZOOM = 0.7;
+
+interface Handlers {
+  onSelect: (id: string) => void;
+  onOpenFold: (key: string) => void;
+  onOpenCouple?: (familyId: string) => void;
+}
+const HandlersContext = createContext<Handlers>({ onSelect: () => {}, onOpenFold: () => {} });
+
+type PersonData = { id: string; name: string; sex: Sex; placeholder: boolean; selected: boolean };
+type FoldData = { key: string; label: string };
+type PillData = { personId: string; text: string };
+type LabelData = { familyId: string; lines: string[]; related: boolean };
+
+function PersonNode({ data }: NodeProps) {
+  const d = data as PersonData;
+  const h = useContext(HandlersContext);
+  return (
+    <button
+      type="button"
+      className={`box nopan${d.placeholder ? ' placeholder' : ''}${d.selected ? ' selected' : ''}`}
+      style={{ background: d.placeholder ? '#fff' : SEX_COLOUR[d.sex] }}
+      data-person={d.id}
+      dir="auto"
+      title={d.name}
+      aria-current={d.selected ? 'true' : undefined}
+      onClick={() => h.onSelect(d.id)}
+    >
+      <span className="name">{d.name}</span>
+    </button>
+  );
+}
+function FoldNode({ data }: NodeProps) {
+  const d = data as FoldData;
+  const h = useContext(HandlersContext);
+  return <button type="button" className="fold nopan" onClick={() => h.onOpenFold(d.key)}>{d.label}</button>;
+}
+function PillNode({ data }: NodeProps) {
+  const d = data as PillData;
+  const h = useContext(HandlersContext);
+  return <button type="button" className="pill nopan" onClick={() => h.onSelect(d.personId)}>{d.text}</button>;
+}
+function LabelNode({ data }: NodeProps) {
+  const d = data as LabelData;
+  const h = useContext(HandlersContext);
+  return (
+    <button type="button" className={`tlabel nopan${d.related ? ' related' : ''}`} onClick={() => h.onOpenCouple?.(d.familyId)}>
+      {d.lines.length === 1 ? d.lines[0] : d.lines.map((l, i) => <span key={i}>{l}</span>)}
+    </button>
+  );
+}
+const nodeTypes = { person: PersonNode, fold: FoldNode, pill: PillNode, label: LabelNode };
+
+function Viewport({ layout, selected, viewKey }: { layout: Layout; selected: string; viewKey: string }) {
+  const { setViewport, zoomIn, zoomOut } = useReactFlow();
+  const width = useViewportStore((s) => s.width);
+  const height = useViewportStore((s) => s.height);
+  const ready = width > 0 && height > 0;
+
+  const fitAll = () => {
+    const b = layout.bounds, pad = 32;
+    const zoom = Math.min((width - 2 * pad) / b.w, (height - 2 * pad) / b.h, 1.2);
+    void setViewport({ zoom, x: width / 2 - zoom * (b.x + b.w / 2), y: height / 2 - zoom * (b.y + b.h / 2) });
+  };
+  useEffect(() => {
+    if (!ready) return;
+    const b = layout.bounds, pad = 32;
+    const zoom = Math.min((width - 2 * pad) / b.w, (height - 2 * pad) / b.h, 1.2);
+    if (zoom >= MIN_START_ZOOM) { fitAll(); return; }
+    const me = layout.boxes.find((x) => x.personId === selected) ?? layout.boxes[0];
+    void setViewport({ zoom: MIN_START_ZOOM, x: width / 2 - MIN_START_ZOOM * me.x, y: height / 2 - MIN_START_ZOOM * me.y });
+    // Only when the view changes, not on every resize or click inside it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey, ready]);
+
+  return (
+    <div className="canvas-tools">
+      <button type="button" onClick={() => void zoomIn()}>Zoom in</button>
+      <button type="button" onClick={() => void zoomOut()}>Zoom out</button>
+      <button type="button" onClick={fitAll}>Fit</button>
+    </div>
+  );
+}
+
+export interface TreeCanvasProps {
+  tree: Tree;
+  layout: Layout;
+  selected: string;
+  onSelect: (id: string) => void;
+  onOpenFold: (key: string) => void;
+  onOpenCouple?: (familyId: string) => void;
+  /** The view is moved only when this changes. */
+  viewKey: string;
+}
+
+function Inner({ tree, layout, selected, onSelect, onOpenFold, onOpenCouple, viewKey }: TreeCanvasProps): ReactNode {
+  const nodes = useMemo<Node[]>(() => {
+    const out: Node[] = [];
+    const place = (id: string, type: string, x: number, y: number, w: number, h: number, data: object) =>
+      out.push({ id, type, position: { x: x - w / 2, y: y - h / 2 }, width: w, height: h, style: { width: w, height: h }, data: data as Record<string, unknown>, draggable: false, selectable: false, focusable: false });
+    for (const l of layout.lines) {
+      if (l.label) place(`l:${l.id}`, 'label', l.label.x, l.label.y, l.label.w, l.label.h, { familyId: l.familyId, lines: l.label.lines, related: l.related } satisfies LabelData);
+    }
+    for (const b of layout.boxes) {
+      const p = tree.people.get(b.personId)!;
+      place(`p:${b.personId}`, 'person', b.x, b.y, BOX.w, BOX.h, { id: p.id, name: p.name, sex: p.sex, placeholder: p.placeholder, selected: p.id === selected } satisfies PersonData);
+    }
+    for (const f of layout.folds) place(`f:${f.key}`, 'fold', f.x, f.y, BOX.w, BOX.h, { key: f.key, label: f.label } satisfies FoldData);
+    for (const p of layout.pills) place(`pill:${p.personId}:${p.side}`, 'pill', p.x, p.y, p.w, p.h, { personId: p.personId, text: p.text } satisfies PillData);
+    return out;
+  }, [tree, layout, selected]);
+
+  return (
+    <HandlersContext.Provider value={{ onSelect, onOpenFold, onOpenCouple }}>
+      <ReactFlow
+        nodes={nodes}
+        edges={[]}
+        nodeTypes={nodeTypes}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        elementsSelectable={false}
+        nodesFocusable={false}
+        edgesFocusable={false}
+        minZoom={0.05}
+        maxZoom={2}
+        zoomOnDoubleClick={false}
+      >
+        <ViewportPortal>
+          <svg style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} width={1} height={1} aria-hidden="true">
+            {layout.lines.map((l) => (
+              <polyline
+                key={l.id}
+                points={l.points.map(([x, y]) => `${x},${y}`).join(' ')}
+                fill="none"
+                stroke={l.related ? '#b0476f' : '#627c6d'}
+                strokeWidth={l.related ? 3 : 1.6}
+                strokeDasharray={l.dashed ? '6 4' : undefined}
+                strokeLinejoin="round"
+              />
+            ))}
+            {layout.junctions.map((j) => <circle key={j.familyId} cx={j.x} cy={j.y} r={3.5} fill="#627c6d" />)}
+          </svg>
+        </ViewportPortal>
+        <Viewport layout={layout} selected={selected} viewKey={viewKey} />
+      </ReactFlow>
+    </HandlersContext.Provider>
+  );
+}
+
+export default function TreeCanvas(props: TreeCanvasProps) {
+  return (
+    <div data-testid="tree" style={{ position: 'absolute', inset: 0 }}>
+      <ReactFlowProvider>
+        <Inner {...props} />
+      </ReactFlowProvider>
+    </div>
+  );
+}
