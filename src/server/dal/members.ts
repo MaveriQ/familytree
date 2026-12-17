@@ -1,0 +1,140 @@
+import { randomUUID } from 'node:crypto';
+import type { Kysely } from 'kysely';
+import type { Database, MemberStatus } from '@/db/schema';
+import type { InviteSender } from '../auth/invite-sender';
+import type { Member, Role } from '../access';
+import { AccessError } from '../errors';
+import { withAction, type Tx } from './action';
+import { assertCan } from './tree';
+
+export const INVITE_DAYS = 14;
+const DAY = 86_400_000;
+const GONE = 'That invitation is no longer waiting to be accepted.';
+
+export interface Invite { name: string; email: string; role: Role }
+export interface MemberRow {
+  id: string; name: string; email: string | null; role: Role; status: MemberStatus | 'expired';
+  expiresAt: Date | null; joinedAt: Date | null; revision: number; isYou: boolean; canSignIn: boolean;
+}
+
+export function normaliseEmail(raw: string): string | null {
+  const e = raw.trim().toLowerCase();
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : null;
+}
+export const roleWord = (r: Role): string => (r === 'owner' ? 'owner' : r === 'editor' ? 'editor' : 'view-only member');
+
+type Q = Kysely<Database> | Tx;
+
+/** An address may belong to one open invitation or membership at a time. */
+async function assertEmailFree(q: Q, email: string): Promise<void> {
+  const row = await q.selectFrom('members').select('status').where(({ eb, fn }) => eb(fn('lower', ['email']), '=', email)).where('status', 'in', ['invited', 'active']).executeTakeFirst();
+  if (row?.status === 'active') throw new AccessError(`${email} is already a member.`);
+  if (row) throw new AccessError(`${email} has already been invited. You can send the invitation again from the list.`);
+}
+
+/** Withdraws a Clerk invitation. A failure is remembered, never thrown, so the change that caused it still stands. */
+async function revokeOrRemember(d: Kysely<Database>, sender: InviteSender, invitationId: string | null): Promise<void> {
+  if (!invitationId) return;
+  try { await sender.revoke(invitationId); }
+  catch { await d.insertInto('pending_revocations').values({ clerk_invitation_id: invitationId }).onConflict((oc) => oc.doNothing()).execute(); }
+}
+
+/** Tries every remembered revocation again. Returns how many are still left. */
+export async function retryRevocations(d: Kysely<Database>, sender: InviteSender): Promise<number> {
+  for (const r of await d.selectFrom('pending_revocations').select('clerk_invitation_id').execute()) {
+    try { await sender.revoke(r.clerk_invitation_id); await d.deleteFrom('pending_revocations').where('clerk_invitation_id', '=', r.clerk_invitation_id).execute(); }
+    catch { /* still unreachable: left for next time */ }
+  }
+  return Number((await d.selectFrom('pending_revocations').select(({ fn }) => fn.countAll().as('n')).executeTakeFirstOrThrow()).n);
+}
+
+export async function listMembers(d: Kysely<Database>, member: Member, now = new Date()): Promise<MemberRow[]> {
+  assertCan(member, 'members');
+  const rows = await d.selectFrom('members').selectAll().execute();
+  const rank = (s: string) => (s === 'active' ? 0 : s === 'invited' || s === 'expired' ? 1 : 2);
+  return rows
+    .filter((r) => r.status === 'active' || r.email !== null)   // the retired stand-ins have no address and are not shown
+    .map((r): MemberRow => ({
+      id: r.id, name: r.name, email: r.email ?? null, role: r.role,
+      status: r.status === 'invited' && r.expires_at && r.expires_at <= now ? 'expired' : (r.status ?? 'active'),
+      expiresAt: r.expires_at ?? null, joinedAt: r.joined_at ?? null, revision: r.revision ?? 0,
+      isYou: r.id === member.id, canSignIn: r.status === 'active' && !!r.clerk_user_id,
+    }))
+    .sort((a, b) => rank(a.status) - rank(b.status) || a.name.localeCompare(b.name));
+}
+
+function checked(invite: Invite): { name: string; email: string } {
+  const name = invite.name.trim();
+  if (name.length < 1 || name.length > 100) throw new AccessError('Enter their name.');
+  const email = normaliseEmail(invite.email);
+  if (!email) throw new AccessError('Enter a valid email address.');
+  return { name, email };
+}
+
+export async function inviteMember(d: Kysely<Database>, member: Member, invite: Invite, sender: InviteSender, now = new Date()): Promise<string> {
+  assertCan(member, 'members');
+  const { name, email } = checked(invite);
+  await retryRevocations(d, sender);
+  await assertEmailFree(d, email);
+  const invitationId = await sender.send(email, INVITE_DAYS);
+  const id = `m_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  try {
+    await withAction(d, member, { kind: 'access', summary: `Invited ${name} (${email}) as ${roleWord(invite.role)}` }, async (tx) => {
+      await tx.insertInto('members').values({
+        id, name, email, role: invite.role, status: 'invited', clerk_invitation_id: invitationId,
+        invited_by: member.id, invited_at: now, expires_at: new Date(now.getTime() + INVITE_DAYS * DAY),
+      }).execute();
+    }, { check: (tx) => assertEmailFree(tx, email) });
+  } catch (e) {
+    await revokeOrRemember(d, sender, invitationId);   // the email went out but nothing was saved
+    throw e;
+  }
+  return id;
+}
+
+export async function resendInvitation(
+  d: Kysely<Database>, member: Member, id: string, sender: InviteSender, now = new Date(), afterRead?: () => Promise<void>,
+): Promise<void> {
+  assertCan(member, 'members');
+  await retryRevocations(d, sender);
+  const row = await d.selectFrom('members').select(['name', 'email', 'status', 'revision']).where('id', '=', id).executeTakeFirst();
+  if (!row || row.status !== 'invited' || !row.email) throw new AccessError(GONE);
+  const seen = row.revision ?? 0;
+  await afterRead?.();
+  const invitationId = await sender.send(row.email, INVITE_DAYS);
+  let old: string | null = null;
+  try {
+    await withAction(d, member, { kind: 'access', summary: `Sent the invitation to ${row.name} again` }, async (tx) => {
+      await tx.updateTable('members').set({
+        clerk_invitation_id: invitationId, invited_at: now, expires_at: new Date(now.getTime() + INVITE_DAYS * DAY), revision: seen + 1,
+      }).where('id', '=', id).execute();
+    }, {
+      check: async (tx) => {
+        const cur = await tx.selectFrom('members').select(['status', 'revision', 'clerk_invitation_id']).where('id', '=', id).executeTakeFirst();
+        if (!cur || cur.status !== 'invited') throw new AccessError(GONE);
+        if ((cur.revision ?? 0) !== seen) throw new AccessError('That invitation was just changed. Look at the list again.');
+        old = cur.clerk_invitation_id ?? null;
+      },
+    });
+  } catch (e) {
+    await revokeOrRemember(d, sender, invitationId);   // the new email must not stay usable
+    throw e;
+  }
+  await revokeOrRemember(d, sender, old);
+}
+
+export async function cancelInvitation(d: Kysely<Database>, member: Member, id: string, sender: InviteSender): Promise<void> {
+  assertCan(member, 'members');
+  await retryRevocations(d, sender);
+  let name = '', invitationId: string | null = null;
+  await withAction(d, member, { kind: 'access', summary: () => `Cancelled the invitation to ${name}` }, async (tx) => {
+    await tx.updateTable('members').set((eb) => ({ status: 'cancelled', revision: eb('revision', '+', 1) })).where('id', '=', id).execute();
+  }, {
+    check: async (tx) => {
+      const cur = await tx.selectFrom('members').select(['name', 'status', 'clerk_invitation_id']).where('id', '=', id).executeTakeFirst();
+      if (!cur || cur.status !== 'invited') throw new AccessError(GONE);
+      name = cur.name; invitationId = cur.clerk_invitation_id ?? null;
+    },
+  });
+  await revokeOrRemember(d, sender, invitationId);
+}
