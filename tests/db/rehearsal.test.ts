@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { Client } from 'pg';
 import { sql } from 'kysely';
 import { expect, test } from 'vitest';
@@ -46,6 +49,20 @@ test('the marker proves an address leads to the database made for this run, and 
   expect(await verifyMarker(urlOf(b), 'run-1')).toBe(false);   // a different database with no marker
   expect(await verifyMarker('postgres://familytree:familytree@127.0.0.1:1/x', 'run-1')).toBe(false);
 });
+test('if the copy cannot be deleted, the script says so and fails, even though every check passed', async () => {
+  const src = await plan2Db();
+  const real = spawnSync('which', ['psql'], { encoding: 'utf8' }).stdout.trim();
+  const shim = mkdtempSync(path.join(tmpdir(), 'shim-'));
+  writeFileSync(path.join(shim, 'psql'), `#!/usr/bin/env bash\ncase "$*" in *"drop database"*) echo "permission denied" >&2; exit 1;; esac\nexec ${real} "$@"\n`);
+  chmodSync(path.join(shim, 'psql'), 0o755);
+  const name = `rehearsal_leftover_${Date.now()}`;
+  const r = run({ SOURCE_DB: src.name, REHEARSAL_DB_NAME: name, PATH: `${shim}:${process.env.PATH}` });
+  expect(r.status).not.toBe(0);
+  expect(r.stderr).toContain(`could not delete the copy "${name}"`);
+  expect(await databases()).toContain(name);                  // it is really still there, as the message says
+  const c = new Client({ connectionString: adminUrl() });      // tidy up after the test
+  await c.connect(); await c.query(`drop database if exists ${name} with (force)`); await c.end();
+}, 180_000);
 test('a bad name is refused outright', () => {
   expect(run({ REHEARSAL_DB_NAME: 'x; drop database familytree' }).status).not.toBe(0);
 });

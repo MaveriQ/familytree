@@ -29,8 +29,18 @@ if ! exists "$SOURCE_DB"; then echo "There is no database named \"$SOURCE_DB\" t
 WORK="$(mktemp -d)"
 CREATED=0
 cleanup() {
-  if [ "$CREATED" = 1 ]; then psql_in "$ADMIN_URL" -c "drop database if exists \"$TARGET_DB\" with (force)" >/dev/null || true; fi
+  local status=$?
+  trap - EXIT
+  if [ "$CREATED" = 1 ]; then
+    # Never report success if the copy of the family data is still there.
+    if ! psql_in "$ADMIN_URL" -c "drop database if exists \"$TARGET_DB\" with (force)" >/dev/null \
+       || [ "$(psql_in "$ADMIN_URL" -c "select 1 from pg_database where datname = '$TARGET_DB'")" = "1" ]; then
+      echo "The rehearsal could not delete the copy \"$TARGET_DB\". Delete it yourself: drop database \"$TARGET_DB\";" >&2
+      status=1
+    fi
+  fi
   rm -rf "$WORK"
+  exit "$status"
 }
 trap cleanup EXIT
 

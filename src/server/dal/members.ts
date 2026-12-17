@@ -55,7 +55,10 @@ export async function retryRevocations(d: Kysely<Database>, sender: InviteSender
   const { limit = 5, timeoutMs = REVOKE_MS } = opts;   // a few at a time, each given limited time
   for (const r of await d.selectFrom('pending_revocations').select('clerk_invitation_id').orderBy('failed_at').limit(limit).execute()) {
     try { await within(sender.revoke(r.clerk_invitation_id), timeoutMs); await d.deleteFrom('pending_revocations').where('clerk_invitation_id', '=', r.clerk_invitation_id).execute(); }
-    catch { /* still unreachable: left for next time */ }
+    catch {
+      // Still failing: send it to the back of the line, so one that never succeeds cannot keep the others from being tried.
+      await d.updateTable('pending_revocations').set({ failed_at: new Date() }).where('clerk_invitation_id', '=', r.clerk_invitation_id).execute().catch(() => undefined);
+    }
   }
   return Number((await d.selectFrom('pending_revocations').select(({ fn }) => fn.countAll().as('n')).executeTakeFirstOrThrow()).n);
 }

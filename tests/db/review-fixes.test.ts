@@ -121,6 +121,20 @@ describe('cancelling does not depend on the email service', () => {
   });
 });
 
+test('a failing withdrawal does not starve the ones behind it', async () => {
+  const d = await migratedEmptyDb();
+  for (let i = 0; i < 5; i++) await d.insertInto('pending_revocations').values({ clerk_invitation_id: `bad-${i}`, failed_at: new Date(2020, 0, 1 + i) }).execute();
+  await d.insertInto('pending_revocations').values({ clerk_invitation_id: 'good', failed_at: new Date(2021, 0, 1) }).execute();
+  const tried: string[] = [];
+  const sender: InviteSender = { send: async () => 'x', revoke: async (i) => { tried.push(i); if (i.startsWith('bad')) throw new Error('refused'); } };
+  await retryRevocations(d, sender, { limit: 5 });
+  expect(tried).not.toContain('good');
+  await retryRevocations(d, sender, { limit: 5 });          // the five that failed have gone to the back
+  expect(tried).toContain('good');
+  expect((await d.selectFrom('pending_revocations').select('clerk_invitation_id').execute()).map((r) => r.clerk_invitation_id).sort())
+    .toEqual(['bad-0', 'bad-1', 'bad-2', 'bad-3', 'bad-4']);
+});
+
 test('"This is me" is kept per member: the same tree gives each member a different, stable key', async () => {
   const d = await seeded('sample.ged');
   const key = async (m: { id: string; name: string; role: 'owner' | 'editor' | 'viewer' }) => (await readTreeFor(d, m))!.storeKey;
