@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { parseGedcom } from '@/gedcom/parse';
+import { coupleLabel } from '@/domain/kinship';
 import { toTree } from '@/gedcom/to-tree';
 
 const dir = process.env.FAMILY_DATA_DIR ?? '../data';
@@ -15,5 +16,12 @@ describe.skipIf(!present)('the real files', () => {
     const { tree, problems } = load(name);
     expect({ people: tree.people.size, families: tree.families.size }).toEqual(expected.files[name]);
     expect(problems).toEqual([]);
+  });
+});
+
+describe.skipIf(!present)('couple labels in the real combined file', () => {
+  test.each((expected?.coupleLabels ?? []) as { a: string; b: string; label: string | null }[])('couple $a and $b', ({ a, b, label }) => {
+    const { tree } = load('family-tree-combined.ged');
+    expect(coupleLabel(tree, a, b)).toBe(label);
   });
 });
