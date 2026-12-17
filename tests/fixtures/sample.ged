@@ -1,0 +1,107 @@
+0 HEAD
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Omar /Aziz/
+1 SEX M
+1 DEAT Y
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Huda /Aziz/
+1 SEX F
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Rana /Aziz/
+1 SEX F
+1 FAMC @F1@
+1 FAMS @F2@
+0 @I4@ INDI
+1 NAME Salma /Aziz/
+1 SEX F
+1 FAMC @F1@
+1 FAMS @F3@
+0 @I5@ INDI
+1 NAME Tariq /Aziz/
+1 SEX M
+1 FAMS @F2@
+0 @I6@ INDI
+1 NAME یوسف /خان/
+1 SEX M
+1 FAMS @F3@
+0 @I7@ INDI
+1 NAME Adam /Aziz/
+1 SEX M
+1 FAMC @F2@
+1 FAMS @F4@
+0 @I8@ INDI
+1 NAME Bilal Abdul Rahman ibn Yaqub al Andalusi al Qurtubi /Aziz/
+1 SEX M
+1 FAMC @F2@
+0 @I9@ INDI
+1 NAME Noor /Aziz/
+1 SEX F
+1 FAMC @F3@
+1 FAMS @F4@
+0 @I10@ INDI
+1 NAME Lina /Aziz/
+1 SEX F
+1 FAMC @F3@
+0 @I11@ INDI
+1 NAME Kareem /Aziz/
+1 SEX M
+1 FAMC @F4@
+0 @I12@ INDI
+1 NAME Sara /Aziz/
+1 SEX F
+1 FAMC @F2@
+0 @I13@ INDI
+1 NAME Samir /Aziz/
+1 SEX M
+1 FAMC @F2@
+0 @I14@ INDI
+1 NAME Sofia /Aziz/
+1 SEX F
+1 FAMC @F2@
+0 @I15@ INDI
+1 NAME Sahir /Aziz/
+1 SEX M
+1 FAMC @F2@
+0 @I16@ INDI
+1 NAME Safa /Aziz/
+1 SEX F
+1 FAMC @F2@
+0 @I17@ INDI
+1 NAME Sabir /Aziz/
+1 SEX M
+1 FAMC @F2@
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I3@
+1 CHIL @I4@
+1 MARR Y
+0 @F2@ FAM
+1 HUSB @I5@
+1 WIFE @I3@
+1 CHIL @I7@
+1 CHIL @I8@
+1 CHIL @I12@
+1 CHIL @I13@
+1 CHIL @I14@
+1 CHIL @I15@
+1 CHIL @I16@
+1 CHIL @I17@
+1 MARR Y
+0 @F3@ FAM
+1 HUSB @I6@
+1 WIFE @I4@
+1 CHIL @I9@
+1 CHIL @I10@
+0 @F4@ FAM
+1 HUSB @I7@
+1 WIFE @I9@
+1 CHIL @I11@
+1 MARR Y
+0 TRLR
