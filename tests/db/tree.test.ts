@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+vi.mock('@/server/auth/identity');
 import { storedToTree } from '@/gedcom/derive';
 import { parseGedcom } from '@/gedcom/parse';
 import { toStored } from '@/gedcom/store';
@@ -9,6 +10,7 @@ import { currentMember } from '@/server/dal/member';
 import { loadStored, readTreeFor, saveStored } from '@/server/dal/tree';
 import { treeFor } from '@/server/redact';
 import { EMPTY, editor, freshDb, owner, seeded, viewer } from './helpers';
+import { signInAs } from '../server/sign-in';
 
 const load = (f: string) => toStored(parseGedcom(readFileSync(`tests/fixtures/${f}`, 'utf8'))).stored;
 
@@ -49,14 +51,10 @@ test('viewers read the redacted tree; editors read everything', async () => {
 });
 test('a member whose role changes is treated by the new role on the next request', async () => {
   const d = await seeded('rich-70.ged');
+  signInAs('test-editor');
+  expect((await currentMember(d)).role).toBe('editor');
   await withAction(d, owner, { kind: 'access', summary: 'demote' }, (tx) => tx.updateTable('members').set({ role: 'viewer' }).where('id', '=', 'local-editor').execute());
-  process.env.FAMILY_ACT_AS = 'editor';
-  try { expect((await currentMember(d)).role).toBe('viewer'); } finally { delete process.env.FAMILY_ACT_AS; }
-});
-test('an unknown acting role is refused', async () => {
-  const d = await freshDb();
-  process.env.FAMILY_ACT_AS = 'admin';
-  try { await expect(currentMember(d)).rejects.toThrow(/FAMILY_ACT_AS/); } finally { delete process.env.FAMILY_ACT_AS; }
+  expect((await currentMember(d)).role).toBe('viewer');
 });
 test('an empty tree reads as nothing', async () => {
   expect(await readTreeFor(await freshDb(), owner)).toBeNull();
