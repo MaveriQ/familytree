@@ -168,3 +168,14 @@ describe('second review: names, links, and who an answer was given about', () =>
     });
   });
 });
+
+test('a marriage tick belongs to the couple as matched, and no longer counts when a partner changes', () => {
+  const tree = store(file551('0 @I1@ INDI', '1 NAME Adam Aziz', '1 SEX M', '0 @I2@ INDI', '1 NAME Quinn Alpha', '1 SEX F', '0 @I3@ INDI', '1 NAME Quinn Beta', '1 SEX F'));
+  const inc = store(file551('0 @I7@ INDI', '1 NAME Adam Aziz', '1 SEX M', '1 FAMS @F1@', '0 @I8@ INDI', '1 NAME Quinn', '1 SEX F', '1 FAMS @F1@', '0 @F1@ FAM', '1 HUSB @I7@', '1 WIFE @I8@'));
+  const a = buildReview(tree, inc, [], { I7: 'I1', I8: 'I2' }), b = buildReview(tree, inc, [], { I7: 'I1', I8: 'I3' });
+  expect(a.unmarried[0].key).not.toBe(b.unmarried[0].key);
+  const ok = (r: typeof a, m: Record<string, string>, married: string[]) => () =>
+    applyImport(tree, inc, { matches: m, details: Object.fromEntries(r.details.map((d) => [d.key, 'skip' as const])), markMarried: married }, idAllocator(tree, inc));
+  expect(ok(a, { I7: 'I1', I8: 'I2' }, [a.unmarried[0].key])).not.toThrow();
+  expect(ok(b, { I7: 'I1', I8: 'I3' }, [a.unmarried[0].key])).toThrow(/couple/);      // ticked for Alpha, submitted for Beta
+});

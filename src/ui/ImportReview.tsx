@@ -23,12 +23,19 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
   const answer = (incomingId: string, value: string) => {
     const next = { ...matches, [incomingId]: value };
     setMatches(next);
-    setChoices({});                                  // a changed match starts the answers again: nothing given for someone else is remembered
+    // Leaving a candidate forgets the answers that disclose someone's death (a fresh yes is needed for the next one);
+    // answers about anything else stay, and their keys name the person they are about.
+    setChoices((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !review.details.some((d) => d.key === k && d.kind === 'death'))));
     const mine = ++latest.current;
     start(async () => {
       const r = await reviewWith(id, next);
       if (mine !== latest.current) return;          // a newer answer is already on its way: this one is out of date
-      if ('error' in r) setError(r.error); else { setReview(r.review); setBased(r.based); setError(null); }
+      if ('error' in r) setError(r.error);
+      else {
+        setReview(r.review); setBased(r.based); setError(null);
+        const live = new Set(r.review.unmarried.map((u) => u.key));
+        setMarried((m) => new Set([...m].filter((k) => live.has(k))));      // a tick for a couple whose partner changed no longer counts
+      }
     });
   };
   // An answer belongs to the person it was given about: if the match changes, it no longer counts and must be given again.
@@ -143,15 +150,15 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
           <h3>Marriages</h3>
           <p>This file has {review.unmarried.length} {review.unmarried.length === 1 ? 'couple' : 'couples'} with no marriage recorded. Tick the ones you know were married.</p>
           <p>
-            <button type="button" className="link" onClick={() => setMarried(new Set(review.unmarried.map((u) => u.incomingId)))}>Mark all</button>{' '}
+            <button type="button" className="link" onClick={() => setMarried(new Set(review.unmarried.map((u) => u.key)))}>Mark all</button>{' '}
             <button type="button" className="link" onClick={() => setMarried(new Set())}>None</button>
           </p>
           <ul className="plain">
             {review.unmarried.map((u) => (
-              <li key={u.incomingId}>
+              <li key={u.key}>
                 <label>
-                  <input type="checkbox" checked={married.has(u.incomingId)}
-                    onChange={(e) => setMarried((s) => { const n = new Set(s); if (e.target.checked) n.add(u.incomingId); else n.delete(u.incomingId); return n; })} />
+                  <input type="checkbox" checked={married.has(u.key)}
+                    onChange={(e) => setMarried((s) => { const n = new Set(s); if (e.target.checked) n.add(u.key); else n.delete(u.key); return n; })} />
                   <span dir="auto"> {u.label}</span>
                 </label>
               </li>

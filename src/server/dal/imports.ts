@@ -118,7 +118,7 @@ export async function importIntoEmptyTree(d: Kysely<Database>, member: Member, f
   }
   const id = await uploadImport(d, member, fileName, bytes);
   const { review, based } = await reviewImport(d, member, id, {});
-  const res = await applyPendingImport(d, member, id, { matches: {}, details: {}, markMarried: married ? review.unmarried.map((u) => u.incomingId) : [] }, based);
+  const res = await applyPendingImport(d, member, id, { matches: {}, details: {}, markMarried: married ? review.unmarried.map((u) => u.key) : [] }, based);
   if (!('actionId' in res)) throw new ImportError('Nothing was imported.');
   const after = await readSnapshot(d, (tx) => loadStored(tx));
   return { people: after.people.length, families: after.families.length };

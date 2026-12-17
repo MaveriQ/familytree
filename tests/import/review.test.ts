@@ -64,7 +64,7 @@ test('the marriage question covers only this file\'s couples', () => {
   const r = buildReview(tree, noMarr, [], answersFor(tree, noMarr));
   expect(r.unmarried.map((u) => u.incomingId)).not.toContain('F2');             // explicit NO MARR
   expect(r.unmarried.map((u) => u.incomingId)).toEqual(['F1']);
-  const after = applyImport(tree, second, { ...allSuggestedFor(tree, second), markMarried: ['F1'] }, idAllocator(tree, second));
+  const after = applyImport(tree, second, { ...allSuggestedFor(tree, second), markMarried: r.unmarried.filter((u) => u.incomingId === 'F1').map((u) => u.key) }, idAllocator(tree, second));
   expect(familyStatus(after, 'f9')).toBe('not-stated');                          // the unrelated couple is untouched
   expect(familyStatus(after, 'F3')).toBe('married');
   expect(() => applyImport(tree, second, { ...allSuggestedFor(tree, second), markMarried: ['f9'] }, idAllocator(tree, second))).toThrow();

@@ -24,7 +24,7 @@ export interface Review {
   questions: Question[]; autoMatches: AutoMatch[]; details: Detail[];
   newPeople: { incomingId: string; name: string; context: string }[];
   newFamilies: number; unattachedRecords: number;
-  unmarried: { incomingId: string; label: string }[];
+  unmarried: { incomingId: string; key: string; label: string }[];
   problems: Problem[]; ignoredChangeDates: number;
   nothingNew: boolean;
 }
@@ -54,7 +54,7 @@ type Act =
 interface Analysis {
   pm: PersonMatch[]; personMap: Map<string, string | null>; unanswered: string[]; duplicates: string[];
   famMap: Map<string, string | null>; details: Detail[]; acts: Map<string, Act>;
-  ignored: number; unmarried: { incomingId: string; label: string }[]; unattached: StoredRecord[];
+  ignored: number; unmarried: { incomingId: string; key: string; label: string }[]; unattached: StoredRecord[];
   recMatch: (id: string) => string | null; refKey: (ref: string) => string;
 }
 
@@ -203,7 +203,11 @@ function analyze(existing: StoredTree, incoming: StoredTree, matches: Record<str
     if (f.partners.length !== 2 || coupleStatusOf(f) !== 'not-stated') return false;
     const e = famMap.get(f.id);
     return !e || coupleStatusOf(exF.get(e)!) === 'not-stated';
-  }).map((f) => ({ incomingId: f.id, label: familyName(f, incoming) }));
+  }).map((f) => ({
+    incomingId: f.id, label: familyName(f, incoming),
+    // the tick is about this couple as matched: if either partner (or the family) is matched to someone else, it is a different question
+    key: `${f.id}@${famMap.get(f.id) ?? 'new'}:${f.partners.map((p) => personMap.get(p.personId) ?? `new-${p.personId}`).join('+')}`,
+  }));
 
   // Records nothing points to (not even the header) are added too, unless the tree already has an equal one.
   const pointed = new Set<string>();
@@ -295,8 +299,8 @@ export function applyImport(existing: StoredTree, incoming: StoredTree, d: Decis
   }
   const known = new Set(A.details.map((x) => x.key));
   for (const k of Object.keys(d.details)) if (!known.has(k)) throw new Error('An answer is no longer part of this review (the match it was given for changed). Please review again.');
-  const okMarried = new Set(A.unmarried.map((u) => u.incomingId));
-  for (const id of d.markMarried) if (!okMarried.has(id)) throw new Error(`${id} isn't one of the couples this file leaves without a marriage.`);
+  const okMarried = new Map(A.unmarried.map((u) => [u.key, u.incomingId]));
+  for (const k of d.markMarried) if (!okMarried.has(k)) throw new Error('A marriage was ticked for a couple that is no longer one of the couples this file leaves without a marriage. Please review again.');
 
   const W = structuredClone(existing);
   const empty = isEmpty(existing);
@@ -380,7 +384,7 @@ export function applyImport(existing: StoredTree, incoming: StoredTree, d: Decis
   }
 
   const dialect: Dialect = [...incoming.people, ...incoming.families, ...incoming.records].flatMap((x) => x.units)[0]?.dialect ?? '7.0';
-  for (const id of d.markMarried) {
+  for (const id of d.markMarried.map((k) => okMarried.get(k)!)) {
     const fam = W.families.find((x) => x.id === fid(id))!;
     fam.units.push({ node: { tag: 'MARR', value: 'Y', children: [] }, dialect });
   }

@@ -70,3 +70,55 @@ test('the tree has links to the other pages, and the phone bar still keeps the s
   });
   expect(overlap).toBe(false);
 });
+
+const gedcom = (...l: string[]) => Buffer.from(['0 HEAD', '1 GEDC', '2 VERS 5.5.1', '1 CHAR UTF-8', ...l, '0 TRLR'].join('\n'));
+const exported = async (page: import('@playwright/test').Page) => (await page.request.get('/api/export?version=7.0&living=include')).text();
+
+test('changing a match keeps unrelated answers, forgets the death answer and the marriage tick, and what is saved matches', async ({ page }) => {
+  // two candidates the second file's "Quinn" could be
+  await page.goto('/import');
+  await page.getByLabel('Choose a family file (.ged)').setInputFiles({ name: 'quinns.ged', mimeType: 'text/plain',
+    buffer: gedcom('0 @I1@ INDI', '1 NAME Quinn /Alpha/', '1 SEX F', '0 @I2@ INDI', '1 NAME Quinn /Beta/', '1 SEX F') });
+  await page.getByRole('button', { name: 'Apply import' }).click();
+  await expect(page.getByText(/Imported 2 new people/)).toBeVisible();
+
+  await page.goto('/import');
+  await page.getByLabel('Choose a family file (.ged)').setInputFiles({ name: 'more.ged', mimeType: 'text/plain',
+    buffer: gedcom('0 @I7@ INDI', '1 NAME Adam /Aziz/', '1 SEX M', '1 OCCU Painter', '1 FAMS @F1@',
+      '0 @I8@ INDI', '1 NAME Quinn', '1 SEX F', '1 DEAT Y', '1 FAMS @F1@', '0 @F1@ FAM', '1 HUSB @I7@', '1 WIFE @I8@') });
+  const q = page.getByTestId('question');
+  await expect(q).toHaveCount(1);
+  const occupation = page.getByRole('row', { name: /Adam Aziz.*Occupation/ });
+  const death = page.getByRole('row', { name: /Quinn.*Death/ });
+
+  await q.getByRole('radio', { name: /^Same person as Quinn Alpha/ }).check();
+  await expect(death).toBeVisible();
+  await occupation.getByRole('radio', { name: 'Skip' }).check();
+  await page.getByRole('checkbox', { name: /Adam Aziz and Quinn/ }).check();
+  await death.getByRole('radio', { name: 'Add' }).check();
+  await expect(page.getByRole('button', { name: 'Apply import' })).toBeEnabled();
+
+  // a quick change of mind, before the first answer has come back
+  await q.getByRole('radio', { name: /^Same person as Quinn Beta/ }).check();
+  await q.getByRole('radio', { name: /^Same person as Quinn Alpha/ }).check();
+  await q.getByRole('radio', { name: /^Same person as Quinn Beta/ }).check();
+
+  await expect(occupation.getByRole('radio', { name: 'Skip' })).toBeChecked();            // unrelated answer kept
+  await expect(page.getByRole('checkbox', { name: /Adam Aziz and Quinn/ })).not.toBeChecked();   // the partner changed
+  await expect(death.getByRole('radio', { name: 'Add' })).not.toBeChecked();              // needs a fresh answer
+  await expect(death.getByRole('radio', { name: 'Skip' })).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Apply import' })).toBeDisabled();
+
+  await death.getByRole('radio', { name: 'Skip' }).check();
+  await page.getByRole('button', { name: 'Apply import' }).click();
+  await expect(page.getByText(/Imported 0 new people/)).toBeVisible();
+
+  const text = await exported(page);
+  expect(text).not.toMatch(/Painter/);          // skipped
+  const beta = /0 @(\w+)@ INDI\n1 NAME Quinn \/?Beta/.exec(text)![1];
+  const couple = text.split(/\n(?=0 )/).find((b) => b.includes(`1 WIFE @${beta}@`))!;
+  expect(couple).toContain('1 HUSB');                                              // Adam and Beta are a couple now
+  expect(couple).not.toMatch(/\n1 MARR/);                                          // the tick for Alpha was never carried over
+  const person = text.split(/\n(?=0 )/).find((b) => b.startsWith(`0 @${beta}@ INDI`))!;
+  expect(person).not.toMatch(/\n1 DEAT/);                                         // skipped
+});
