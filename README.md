@@ -34,3 +34,12 @@ The browser tests need Chromium: run `npx playwright install chromium` once. If 
 ## Building while a server is running
 
 Stop a running server before `npm run build`, or it will keep serving files that no longer exist. `npm run e2e` builds into `.next-e2e`, so it is safe to run alongside your own server.
+
+## Database
+
+```sh
+npm run db:up        # PostgreSQL 16 in Docker, on 127.0.0.1:5433
+npm run db:migrate
+```
+
+Copy `.env.example` to `.env.local`. The data lives in `app/.data/postgres`, which is not committed. Tests make their own throwaway databases and need `db:up` first.

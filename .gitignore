@@ -48,3 +48,6 @@ next-env.d.ts
 test-results/
 playwright-report/
 .superpowers/
+
+# local database and browser-test build
+.data/
