@@ -135,6 +135,15 @@ describe.skipIf(!present)('importing the second real file into the combined one'
     const source = storedOf(imp.second);
     for (const tag of ['GIVN', 'SURN', 'SPFX', 'NICK', 'NPFX', 'NSFX']) for (const v of parts(source, tag)) expect(parts(stored, tag).has(v)).toBe(true);
     expect(parts(source, 'GIVN').size).toBeGreaterThan(0);
+    // ...and each part is on the right person, not just somewhere in the tree.
+    const target = new Map<string, string>([...review.autoMatches.map((m) => [m.incomingId, m.existingId] as const), ...Object.entries(matches)]);
+    const nameParts = (p: { units: { node: N }[] }) => p.units.filter((u) => u.node.tag === 'NAME').flatMap((u) => u.node.children.map((c) => `${c.tag}=${c.value}`));
+    for (const person of source.people) {
+      const mine = stored.people.find((x) => x.id === target.get(person.id));
+      expect(mine, 'every person in the file has a counterpart').toBeDefined();
+      const have = nameParts(mine!);
+      for (const part of nameParts(person)) expect(have).toContain(part);
+    }
     const again = await uploadImport(d, owner, imp.second, fileOf(imp.second));
     expect((await reviewImport(d, owner, again, {})).review.nothingNew).toBe(true);
   });

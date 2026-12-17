@@ -47,7 +47,7 @@ const makesDeceased = (n: Node) =>
   (n.tag === 'DEAT' && (n.value?.trim().toUpperCase() === 'Y' || n.children.some((c) => c.tag === 'DATE' || c.tag === 'PLAC'))) || n.tag === 'BURI' || n.tag === 'CREM';
 
 type Act =
-  | { t: 'unit'; owner: 'person' | 'family'; existingId: string; unit: Unit; replaceIndex?: number; merge?: true }
+  | { t: 'unit'; owner: 'person' | 'family'; existingId: string; unit: Unit; replaceIndex?: number; merge?: true; parts?: true }
   | { t: 'link-new'; familyId: string; kind: 'partner' | 'child'; link: PartnerLink | ChildLink }
   | { t: 'link-set'; familyId: string; personId: string; link: ChildLink; mode: 'merge' | 'replace' };
 
@@ -125,11 +125,11 @@ function analyze(existing: StoredTree, incoming: StoredTree, matches: Record<str
       const n = u.node;
       if (n.tag === 'CHAN') { ignored++; return; }
       if (exUnits.some((x) => nodeEq(n, x.node))) return;
-      const key = `${owner}:${inId}:${i}`;
+      const key = `${owner}:${inId}:${i}@${exId}`;      // the key names who it is about: an answer can't be used for anyone else
       const same = exUnits.map((x, ix) => ({ x, ix })).filter(({ x }) => x.node.tag === n.tag);
       const richer = same.find(({ x }) => contains(n, x.node));
       const base = { key, ownerKind: owner, ownerId: inId, ownerName, label: labelOf(n.tag), incoming: summary(n), target: exId } as const;
-      const act = (replaceIndex?: number, merge?: true): Act => ({ t: 'unit', owner, existingId: exId, unit: u, replaceIndex, ...(merge ? { merge } : {}) });
+      const act = (replaceIndex?: number, merge?: true, parts?: true): Act => ({ t: 'unit', owner, existingId: exId, unit: u, replaceIndex, ...(merge ? { merge } : {}), ...(parts ? { parts } : {}) });
       if (owner === 'person' && living !== 'deceased' && makesDeceased(n)) {
         add({ ...base, kind: 'death', existing: richer ? summary(richer.x.node) : undefined, choices: ['add', 'skip'], suggested: null }, act(richer?.ix));
       } else if (n.tag === 'NAME') {
@@ -141,9 +141,9 @@ function analyze(existing: StoredTree, incoming: StoredTree, matches: Record<str
           const missing = n.children.filter((c) => !mate.x.node.children.some((e) => nodeEq(c, e)));
           if (missing.length === 0) return;
           const clash = missing.some((c) => NAME_PARTS_ONCE.has(c.tag) && mate.x.node.children.some((e) => e.tag === c.tag));
-          const what = `${summary(n)} (${missing.map((c) => `${PART_WORDS[c.tag] ?? c.tag.toLowerCase()} ${c.value ?? ''}`.trim()).join(', ')})`;
-          if (clash) add({ ...base, kind: 'conflict', existing: summary(mate.x.node), incoming: what, choices: ['both', 'replace', 'skip'], suggested: 'both' }, act(mate.ix));
-          else add({ ...base, kind: 'more', existing: summary(mate.x.node), incoming: what, choices: ['add', 'skip'], suggested: 'add' }, act(mate.ix, true));
+          const withParts = (nd: Node, parts: Node[]) => `${summary(nd)} (${parts.map((c) => `${PART_WORDS[c.tag] ?? c.tag.toLowerCase()} ${c.value ?? ''}`.trim()).join(', ')})`;
+          if (clash) add({ ...base, kind: 'conflict', existing: withParts(mate.x.node, mate.x.node.children.filter((c) => PART_WORDS[c.tag])), incoming: withParts(n, n.children.filter((c) => PART_WORDS[c.tag])), choices: ['both', 'replace', 'skip'], suggested: null }, act(mate.ix, undefined, true));
+          else add({ ...base, kind: 'more', existing: summary(mate.x.node), incoming: withParts(n, missing), choices: ['add', 'skip'], suggested: 'add' }, act(mate.ix, true));
         }
       } else if (richer) {
         add({ ...base, kind: 'more', existing: summary(richer.x.node), choices: ['add', 'skip'], suggested: 'add' }, act(richer.ix));
@@ -173,7 +173,7 @@ function analyze(existing: StoredTree, incoming: StoredTree, matches: Record<str
     for (const l of f.partners) {
       const pid = personMap.get(l.personId);
       if (pid && !ef.partners.some((x) => x.personId === pid)) {
-        add({ key: `link:${f.id}/${l.personId}:0`, ownerKind: 'link', ownerId: `${f.id}/${l.personId}`, ownerName: fname, target: e, kind: 'new', label: 'Partner', incoming: nameOf(existing, pid), choices: ['add', 'skip'], suggested: 'add' },
+        add({ key: `link:${f.id}/${l.personId}:0@${e}`, ownerKind: 'link', ownerId: `${f.id}/${l.personId}`, ownerName: fname, target: e, kind: 'new', label: 'Partner', incoming: nameOf(existing, pid), choices: ['add', 'skip'], suggested: 'add' },
           { t: 'link-new', familyId: e, kind: 'partner', link: l });
       }
     }
@@ -181,7 +181,7 @@ function analyze(existing: StoredTree, incoming: StoredTree, matches: Record<str
       const pid = personMap.get(c.personId);
       if (!pid) continue;
       const ec = ef.children.find((x) => x.personId === pid);
-      const base = { key: `link:${f.id}/${c.personId}:0`, ownerKind: 'link', ownerId: `${f.id}/${c.personId}`, ownerName: fname, target: `${e}/${pid}`, label: 'Parent link', incoming: linkSummary(c) } as const;
+      const base = { key: `link:${f.id}/${c.personId}:0@${e}/${pid}`, ownerKind: 'link', ownerId: `${f.id}/${c.personId}`, ownerName: fname, target: `${e}/${pid}`, label: 'Parent link', incoming: linkSummary(c) } as const;
       if (!ec) {
         add({ ...base, kind: 'new', label: 'Child', incoming: nameOf(existing, pid), choices: ['add', 'skip'], suggested: 'add' }, { t: 'link-new', familyId: e, kind: 'child', link: c });
       } else if (c.link !== 'not-stated' && c.link !== ec.link) {
@@ -190,11 +190,10 @@ function analyze(existing: StoredTree, incoming: StoredTree, matches: Record<str
           choices: stated ? ['skip', 'replace'] : ['add', 'skip'], suggested: stated ? 'skip' : 'add' }, { t: 'link-set', familyId: e, personId: pid, link: c, mode: stated ? 'replace' : 'merge' });
       } else {
         const a = extras(c), b = extras(ec);
-        const equal = a.length === b.length && a.every((n, i) => nodeEq(n, b[i]));
-        if (!equal) {
-          const more = b.every((x) => a.some((y) => contains(y, x)));
-          add({ ...base, kind: more ? 'more' : 'conflict', existing: linkSummary(ec),
-            choices: more ? ['add', 'skip'] : ['skip', 'replace'], suggested: more ? 'add' : 'skip' }, { t: 'link-set', familyId: e, personId: pid, link: c, mode: more ? 'merge' : 'replace' });
+        const fresh = a.filter((n) => !b.some((m) => nodeEq(n, m)));            // what the file says that the tree doesn't
+        if (fresh.length) {
+          add({ ...base, kind: 'more', existing: linkSummary(ec), incoming: `${linkSummary(c)} (adds ${fresh.map((n) => labelOf(n.tag).toLowerCase()).join(', ')})`,
+            choices: ['add', 'skip'], suggested: 'add' }, { t: 'link-set', familyId: e, personId: pid, link: c, mode: 'merge' });
         }
       }
     }
@@ -291,6 +290,8 @@ export function applyImport(existing: StoredTree, incoming: StoredTree, d: Decis
     if (c === undefined) throw new Error(`Please answer the question about ${det.ownerName}: ${det.label}.`);
     if (!det.choices.includes(c)) throw new Error(`"${c}" isn't a choice for ${det.label}.`);
   }
+  const known = new Set(A.details.map((x) => x.key));
+  for (const k of Object.keys(d.details)) if (!known.has(k)) throw new Error('An answer is no longer part of this review (the match it was given for changed). Please review again.');
   const okMarried = new Set(A.unmarried.map((u) => u.incomingId));
   for (const id of d.markMarried) if (!okMarried.has(id)) throw new Error(`${id} isn't one of the couples this file leaves without a marriage.`);
 
@@ -344,7 +345,13 @@ export function applyImport(existing: StoredTree, incoming: StoredTree, d: Decis
       const owner = a.owner === 'person' ? W.people.find((x) => x.id === a.existingId)! : W.families.find((x) => x.id === a.existingId)!;
       const u = trUnit(a.unit);
       const slot = a.replaceIndex === undefined ? undefined : `${a.owner}:${a.existingId}:${a.replaceIndex}`;
-      if (a.merge && a.replaceIndex !== undefined) {
+      if (a.parts && a.replaceIndex !== undefined && choice === 'replace') {
+        const cur = owner.units[a.replaceIndex].node;                       // replace only the parts that disagree; everything else stays
+        for (const c of u.node.children) {
+          const at = NAME_PARTS_ONCE.has(c.tag) ? cur.children.findIndex((e) => e.tag === c.tag) : -1;
+          if (at >= 0) cur.children[at] = c; else if (!cur.children.some((e) => same(c, e))) cur.children.push(c);
+        }
+      } else if (a.merge && a.replaceIndex !== undefined) {
         const cur = owner.units[a.replaceIndex].node;                       // keep the tree's own spelling, add the parts it lacked
         const have = new Set(cur.children.map((c) => JSON.stringify(c)));
         cur.children.push(...u.node.children.filter((c) => !have.has(JSON.stringify(c))));
@@ -359,7 +366,12 @@ export function applyImport(existing: StoredTree, incoming: StoredTree, d: Decis
       const fam = W.families.find((x) => x.id === a.familyId)!;
       const i = fam.children.findIndex((x) => x.personId === a.personId);
       const inc = trChild(a.link);
-      if (a.mode === 'replace') fam.children[i] = { ...inc, personId: a.personId };
+      if (a.mode === 'replace') {
+        const cur = fam.children[i];                                       // the relationship changes; notes already recorded stay
+        const out: ChildLink = { ...cur, link: inc.link, onFamily: union(cur.onFamily, inc.onFamily), onPerson: union(cur.onPerson, inc.onPerson) };
+        if (inc.pedi) out.pedi = inc.pedi; else delete out.pedi;
+        fam.children[i] = out;
+      }
       else fam.children[i] = mergeChild(fam.children[i], inc);
     }
   }

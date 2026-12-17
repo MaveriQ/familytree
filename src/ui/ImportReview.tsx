@@ -108,7 +108,7 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
               {review.details.map((d) => (
                 <tr key={d.key} data-testid="detail">
                   <td dir="auto">{d.ownerName}</td>
-                  <td>{d.label}{d.kind === 'death' && <p className="warn">{DEATH}</p>}</td>
+                  <td>{d.label}{d.kind === 'death' && <p className="warn">{DEATH}</p>}{d.label === 'Name' && d.kind === 'conflict' && <p className="note">“Keep both” adds the file’s whole name as another name. “Use the file’s” changes only the parts that differ.</p>}</td>
                   <td dir="auto">{d.existing ?? '—'}</td>
                   <td dir="auto">{d.incoming}</td>
                   <td>

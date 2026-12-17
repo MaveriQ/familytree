@@ -4,7 +4,7 @@ import type { Node, StoredTree } from '@/gedcom/node';
 import { parseGedcom } from '@/gedcom/parse';
 import { toStored } from '@/gedcom/store';
 import { writeGedcom } from '@/gedcom/write';
-import { buildReview } from '@/import/review';
+import { applyImport, buildReview, idAllocator } from '@/import/review';
 import { accessFor } from '@/server/access';
 import { storedFor } from '@/server/redact';
 import { file551, file70 } from '../fixtures/gedcom-text';
@@ -96,4 +96,75 @@ test('a different spelling confirmed as the same person: choices are tied to who
   expect(one.target).not.toBe(two.target);
   expect(m).toBeDefined();
   void a;
+});
+
+describe('second review: names, links, and who an answer was given about', () => {
+  const withParts = store(file551('0 @I1@ INDI', '1 NAME Amy Test', '2 GIVN Amy', '2 SPFX de', '2 NICK old', '1 SEX F'));
+  const other = store(file551('0 @I1@ INDI', '1 NAME Amy /Test/', '2 GIVN Amelia', '1 SEX F'));
+  const decide = (e: StoredTree, i: StoredTree, pick: (k: string, d: { kind: string }) => string | undefined) => {
+    const m = answersFor(e, i);
+    const r = buildReview(e, i, [], m);
+    return { r, run: () => applyImport(e, i, { matches: m, details: Object.fromEntries(r.details.map((d) => [d.key, (pick(d.key, d) ?? d.suggested ?? 'skip') as never])), markMarried: [] }, idAllocator(e, i)) };
+  };
+
+  test('a conflicting name part has no default answer, and shows the parts', () => {
+    const d = buildReview(withParts, other, []).details.find((x) => x.label === 'Name')!;
+    expect(d.suggested).toBeNull();
+    expect(d.existing).toMatch(/given name Amy/);
+    expect(d.existing).toMatch(/nickname old/);
+    expect(d.incoming).toMatch(/given name Amelia/);
+  });
+  test('replacing a conflicting part changes only that part', () => {
+    const after = decide(withParts, other, () => 'replace').run();
+    const name = nodes(after).find((n) => n.tag === 'NAME')!;
+    expect(name.children.map((c) => [c.tag, c.value])).toEqual([['GIVN', 'Amelia'], ['SPFX', 'de'], ['NICK', 'old']]);
+    expect(nodes(after).filter((n) => n.tag === 'NAME')).toHaveLength(1);
+  });
+  test('keeping both adds the whole name as another name', () => {
+    const after = decide(withParts, other, () => 'both').run();
+    expect(nodes(after).filter((n) => n.tag === 'NAME')).toHaveLength(2);
+  });
+
+  const link = (note: string, pedi: string) => store(file551(...family(['1 FAMC @F1@', ...(pedi ? [`2 PEDI ${pedi}`] : []), ...(note ? [`2 NOTE ${note}`] : [])])));
+  test('importing a link whose details the tree already holds is not a change', () => {
+    const tree = applyAll(link('hello', ''), link('', 'adopted'));            // adopted + note
+    expect(buildReview(tree, link('', 'adopted'), []).details.filter((d) => d.ownerKind === 'link')).toEqual([]);
+    expect(buildReview(tree, link('hello', ''), []).details.filter((d) => d.ownerKind === 'link')).toEqual([]);
+  });
+  test('either order, and a second pass, keeps both note and relationship', () => {
+    for (const [a, b] of [[link('hello', ''), link('', 'adopted')], [link('', 'adopted'), link('hello', '')]]) {
+      const once = applyAll(a, b), twice = applyAll(once, b);
+      for (const t of [once, twice]) {
+        const c = t.families[0].children[0];
+        expect([c.link, JSON.stringify(c.onPerson).includes('hello')]).toEqual(['adopted', true]);
+      }
+    }
+  });
+  test('replacing a stated relationship keeps the notes', () => {
+    const e = link('hello', 'adopted'), i = link('', 'foster');
+    const r = buildReview(e, i, [], {});
+    const after = applyImport(e, i, { matches: {}, details: Object.fromEntries(r.details.map((d) => [d.key, 'replace' as const])), markMarried: [] }, idAllocator(e, i));
+    const c = after.families[0].children[0];
+    expect([c.link, JSON.stringify(c.onPerson).includes('hello')]).toEqual(['foster', true]);
+  });
+
+  describe('a death answer belongs to the person it was reviewed for', () => {
+    const twins = store(file551('0 @I1@ INDI', '1 NAME Amy Test', '1 SEX F', '0 @I2@ INDI', '1 NAME Amy Test', '1 SEX F'));
+    const inc = store(file551('0 @I9@ INDI', '1 NAME Amy Test', '1 SEX F', '1 DEAT Y'));
+    const forA = buildReview(twins, inc, [], { I9: 'I1' }).details.find((x) => x.kind === 'death')!;
+    test('the key names the person', () => {
+      expect(forA.key).not.toBe(buildReview(twins, inc, [], { I9: 'I2' }).details.find((x) => x.kind === 'death')!.key);
+    });
+    test('an answer for A submitted with B is refused, and B stays private', () => {
+      expect(() => applyImport(twins, inc, { matches: { I9: 'I2' }, details: { [forA.key]: 'add' }, markMarried: [] }, idAllocator(twins, inc))).toThrow();
+    });
+    test('an answer for something that is not in the review is refused', () => {
+      const r = buildReview(twins, inc, [], { I9: 'I2' });
+      const ok = Object.fromEntries(r.details.map((d) => [d.key, 'skip' as const]));
+      expect(() => applyImport(twins, inc, { matches: { I9: 'I2' }, details: { ...ok, [forA.key]: 'add' }, markMarried: [] }, idAllocator(twins, inc))).toThrow(/not part of this review|no longer/i);
+    });
+    test('A, then B, then A again gives the same key as the first time', () => {
+      expect(buildReview(twins, inc, [], { I9: 'I1' }).details.find((x) => x.kind === 'death')!.key).toBe(forA.key);
+    });
+  });
 });
