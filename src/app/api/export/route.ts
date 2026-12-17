@@ -1,6 +1,6 @@
 import { exportFor } from '@/server/dal/export';
 import { asMember } from '@/server/dal/session';
-import { Forbidden } from '@/server/dal/tree';
+import { refusalResponse } from '@/server/http';
 
 export async function GET(request: Request): Promise<Response> {
   const q = new URL(request.url).searchParams;
@@ -19,7 +19,8 @@ export async function GET(request: Request): Promise<Response> {
       },
     });
   } catch (e) {
-    if (e instanceof Forbidden) return Response.json({ message: e.message }, { status: 403 });
+    const refusal = refusalResponse(e);
+    if (refusal) return refusal;
     throw e;
   }
 }

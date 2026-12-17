@@ -1,6 +1,6 @@
 import { ImportError, MAX_UPLOAD_BYTES, uploadImport } from '@/server/dal/imports';
 import { asMember } from '@/server/dal/session';
-import { Forbidden } from '@/server/dal/tree';
+import { refusalResponse } from '@/server/http';
 
 export async function POST(request: Request): Promise<Response> {
   let file: FormDataEntryValue | null;
@@ -11,7 +11,8 @@ export async function POST(request: Request): Promise<Response> {
     const id = await asMember(async (d, member) => uploadImport(d, member, file.name, new Uint8Array(await file.arrayBuffer())));
     return Response.json({ id }, { status: 201 });
   } catch (e) {
-    if (e instanceof Forbidden) return Response.json({ message: e.message }, { status: 403 });
+    const refusal = refusalResponse(e);
+    if (refusal) return refusal;
     if (e instanceof ImportError) return Response.json({ message: e.message, line: e.line }, { status: 400 });
     throw e;
   }

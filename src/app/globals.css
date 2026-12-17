@@ -83,3 +83,5 @@ button { font: inherit; color: inherit; }
 .actions { margin-top: 20px; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.bar .account { margin-left: auto; display: flex; align-items: center; }

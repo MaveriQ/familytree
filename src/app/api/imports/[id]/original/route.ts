@@ -1,6 +1,6 @@
 import { ImportError, originalFile } from '@/server/dal/imports';
 import { asMember } from '@/server/dal/session';
-import { Forbidden } from '@/server/dal/tree';
+import { refusalResponse } from '@/server/http';
 
 export async function GET(_request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
@@ -15,7 +15,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
       },
     });
   } catch (e) {
-    if (e instanceof Forbidden) return Response.json({ message: e.message }, { status: 403 });
+    const refusal = refusalResponse(e);
+    if (refusal) return refusal;
     if (e instanceof ImportError) return Response.json({ message: e.message }, { status: 404 });
     throw e;
   }
