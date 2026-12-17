@@ -2,7 +2,7 @@
 
 A read-only web app that opens a GEDCOM file and shows the family around one person, or the whole tree, with relationship labels such as "first cousins" and "your mother's sister".
 
-**It has no sign-in. Keep it on your own computer.** Both the development and the production commands listen on `127.0.0.1` only, so nobody else on the network can reach it. Do not change that, and do not put it on a server, until sign-in has been added.
+**Keep it on your own computer for now.** It has sign-in, but no HTTPS and no backups yet, so it listens on `127.0.0.1` only: both the development and the production commands do. Do not change that, and do not put it on a server, until going live is done (Plan 6).
 
 ## Start it with your own file
 
@@ -19,11 +19,34 @@ npm start
 
 Then open <http://127.0.0.1:3000>. Optional: `FAMILY_START=I35` opens on that person (the id from the file) instead of the first person in the tree. To add more files later, use the Import page, which asks before it merges anyone.
 
-`FAMILY_ACT_AS=owner|editor|viewer` chooses who the app acts as until sign-in exists (owner if it isn't set). A view-only member is never sent living people's details, so this is how to see what they see. Keep the app on `127.0.0.1`.
+Nobody can see anything until they sign in and have been invited: see Sign-in below.
 
 "This is me" is remembered in your browser only, under a random key kept in the database. If you used the earlier version that read a file directly, you will choose it once again.
 
 For development, use `npm run dev` in place of the build and start steps.
+
+## Sign-in
+
+Sign-in uses Clerk. Until it is set up the app shows "Sign-in is not set up" and no family data.
+
+1. Create a free Clerk **development** instance. Switch on sign-in by email code and by Google, and set sign-up to **Restricted**, so only people you invite can make an account.
+2. Copy `.env.example` to `.env.local` and fill in the two keys (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`) and `FAMILY_APP_URL`. Keys go only in `.env.local`, which is not committed.
+3. Make yourself the owner, **in this order**:
+   1. In the Clerk dashboard, invite your own address (or create your account) with exactly the address you will use. Restricted sign-up lets in only people invited or created in Clerk, so skipping this locks you out. Check the address before sending: Clerk emails whatever you invite, and a typo would email a stranger.
+   2. Run `npm run owner:claim -- --email <you> --name "<your name>"`. Without `--confirm` it only says what it would do. Then run it again with `--confirm`.
+   3. Open the app, sign in, and choose "Join the family tree".
+4. If you mistyped the address, or 14 days passed, run step 3.2 again with the right address. This works only until the claim has been accepted.
+5. If the owner's account is lost and there is no other owner: `npm run owner:claim -- --relink --email <address> --name "<name>" --confirm`.
+6. From then on, the owner invites people from the Members page. An invitation lasts 14 days and can be sent again or cancelled.
+7. **Before inviting any relative,** do the hand-run walkthrough with a real Clerk development instance: `docs/superpowers/plans/2026-12-17-plan-3-sign-in-and-access.md`, Task 14. Record the results in `docs/superpowers/reviews/plan3-clerk-walkthrough.md`.
+
+`FAMILY_ACT_AS` no longer exists. Setting it stops the app with a message.
+
+The browser tests sign in with a test-only cookie. The server accepts it only when `FAMILY_TEST_SIGN_IN=1`, no Clerk keys are set, the database is `familytree_e2e` or a throwaway test database, and the user id starts with `test-`. Automated tests never contact Clerk.
+
+### Trying the upgrade on a copy
+
+`bash scripts/rehearse-upgrade.sh` copies a database (default `familytree`, read-only), upgrades the copy, makes a pretend owner claim on it, and checks that history, the tree and imports are unchanged. It drops the copy at the end, and never drops a database it did not create. Your own database is not migrated by it. To upgrade your own, run `npm run db:migrate` yourself.
 
 ## Tests
 
@@ -65,12 +88,11 @@ npm run build && npm start        # then open the Import page and choose tests/f
 docker compose exec -T db psql -U familytree -d postgres -c 'drop database familytree_try with (force)'
 ```
 
-`death.ged` has a death and burial for two people who are not yet recorded as deceased (a question with no default), a couple with no marriage recorded, a couple recorded as never married, and one differently spelled name. To see what a view-only member sees, start the app with `FAMILY_ACT_AS=viewer`.
+`death.ged` has a death and burial for two people who are not yet recorded as deceased (a question with no default), a couple with no marriage recorded, a couple recorded as never married, and one differently spelled name. To see what a view-only member sees, invite a second address of your own as view-only and sign in with it.
 
 ## Not yet
 
 - Undo, merging two people into one, editing forms and search (Plan 4).
-- Sign-in, invitations and changing roles (Plan 3). Until then the app acts as `FAMILY_ACT_AS` and must stay on `127.0.0.1`.
 - Photos, zip and `.gdz` files (Plan 5).
 - Going live: HTTPS, backups and restore (Plan 6).
 - Two layout cases in the whole-tree view are still expected to fail (`test.fails` in the layout tests).
