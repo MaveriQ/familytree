@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { parseGedcom } from '@/gedcom/parse';
+import { toStored } from '@/gedcom/store';
 import type { Node, StoredTree, Unit } from '@/gedcom/node';
 
 /** Nodes from GEDCOM-style lines such as '2 DATE 1961'. The first line's level is the base. A pointer value becomes a ref. */
@@ -40,4 +43,19 @@ export function addFamilyUnit(s: StoredTree, familyId: string, ...lines: string[
 }
 export function familyOf(s: StoredTree, personId: string): string {
   return s.families.find((f) => f.partners.some((p) => p.personId === personId))!.id;
+}
+
+const fromFile = (f: string) => toStored(parseGedcom(readFileSync(`tests/fixtures/${f}`, 'utf8'))).stored;
+export const sample = fromFile('sample.ged');
+export const second = fromFile('second.ged');
+
+/** A tree holding one person with this name and sex (M, F). Their id is X1. */
+export function onePerson(name: string, sex: 'M' | 'F', id = 'X1'): StoredTree {
+  return { header: [], schema: [], families: [], records: [], people: [{ id, placeholder: false,
+    units: units(nodesFromLines([`1 NAME ${name}`, `1 SEX ${sex}`])) }] };
+}
+export function withExtraPerson(t: StoredTree, p: { id: string; name: string; sex: 'M' | 'F' }): StoredTree {
+  const c = structuredClone(t);
+  c.people.push(...onePerson(p.name, p.sex, p.id).people);
+  return c;
 }
