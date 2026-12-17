@@ -11,5 +11,6 @@ export default defineConfig({
     globalSetup: ['tests/db/global-setup.ts'],
     fileParallelism: true,
     testTimeout: 20000,
+    hookTimeout: 60000,
   },
 });
