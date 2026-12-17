@@ -3,7 +3,7 @@ import { latestActionId, StaleError, withAction } from '../../src/server/dal/act
 import { freshDb } from './helpers';
 import { dump, reverseAction } from './reverse';
 
-const owner = { id: 'local-owner' };
+const owner = { id: 'local-owner', role: 'owner' as const };
 const person = (id: string) => ({ id, placeholder: false, units: '[]', deleted_at: null });
 
 test('an action that fails leaves nothing behind', async () => {

@@ -11,7 +11,7 @@ const where = (t: string, key: Record<string, unknown>) =>
 
 /** Applies an action's changes backwards. Not undo (that is Plan 4): it proves history holds enough to undo. */
 export async function reverseAction(d: Kysely<Database>, actionId: number): Promise<void> {
-  await withAction(d, { id: 'local-owner' }, { kind: 'import', summary: `reverse ${actionId}` }, async (tx) => {
+  await withAction(d, { id: 'local-owner', role: 'owner' }, { kind: 'import', summary: `reverse ${actionId}` }, async (tx) => {
     const rows = await tx.selectFrom('changes').selectAll().where('action_id', '=', actionId).orderBy('id', 'desc').execute();
     for (const c of rows) {
       const t = sql.ref(c.table_name);

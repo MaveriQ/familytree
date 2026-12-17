@@ -1,6 +1,7 @@
 import { sql, type Kysely } from 'kysely';
 import type { Database } from '@/db/schema';
 import type { Member } from '../access';
+import { accessFor } from '../access';
 import { assertCan } from './tree';
 
 export interface HistoryEntry { actionId: number; at: Date; memberName: string; kind: string; summary: string; changes: number }
@@ -10,9 +11,13 @@ const entries = (d: Kysely<Database>) => d.selectFrom('actions').innerJoin('memb
   sql<number>`(select count(*) from changes c where c.action_id = actions.id)`.as('changes'),
 ]);
 
+/** Access changes (who was invited, removed, or given another role) are listed for owners only. */
+const canSeeAccess = (member: Member) => accessFor(member, { people: new Map(), families: new Map() }).can('members');
+
 export async function listHistory(d: Kysely<Database>, member: Member, limit = 100): Promise<HistoryEntry[]> {
   assertCan(member, 'history');
-  return entries(d).orderBy('actions.id', 'desc').limit(limit).execute();
+  const q = entries(d);
+  return (canSeeAccess(member) ? q : q.where('actions.kind', '<>', 'access')).orderBy('actions.id', 'desc').limit(limit).execute();
 }
 
 /** Actions that changed this person, or their links to families, newest first. */

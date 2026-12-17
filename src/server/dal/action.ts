@@ -1,9 +1,10 @@
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from '@/db/schema';
 import type { Member } from '../access';
+import { Forbidden } from '../errors';
 
 export type Tx = Transaction<Database>;
-export interface ActionInfo { kind: 'import' | 'mark-deceased' | 'access'; summary: string; importId?: number }
+export interface ActionInfo { kind: 'import' | 'mark-deceased' | 'access'; summary: string | (() => string); importId?: number }
 /** The tree changed since the caller looked at it. */
 export class StaleError extends Error {
   constructor() { super('The tree changed after you looked at it.'); this.name = 'StaleError'; }
@@ -11,33 +12,63 @@ export class StaleError extends Error {
 export interface Guard {
   basedOn?: number;                    // the latest action id the caller saw
   check?: (tx: Tx) => Promise<void>;   // runs under the lock, before the action exists; may throw
+  /** Skips the "is this member active" check, for accepting an invitation only: the joiner is still `invited`. `check` must verify that row. */
+  joining?: true;
 }
 
+/** Access changes are not changes to the tree, so they never make a review or a list out of date. */
 export async function latestActionId(d: Kysely<Database> | Tx): Promise<number> {
-  const r = await d.selectFrom('actions').select(({ fn }) => fn.max('id').as('id')).executeTakeFirst();
+  const r = await d.selectFrom('actions').select(({ fn }) => fn.max('id').as('id')).where('kind', '<>', 'access').executeTakeFirst();
   return r?.id ?? 0;
 }
 
+const lockTree = (tx: Tx) => sql`select 1 from tree_info where id = 1 for update`.execute(tx);
+
+/** The member is still active, with the role the request was made under. Read under the lock, so it can't change before the write. */
+async function assertActive(tx: Tx, member: Pick<Member, 'id' | 'role'>): Promise<void> {
+  const row = await tx.selectFrom('members').select(['role', 'status']).where('id', '=', member.id).executeTakeFirst();
+  if (!row || row.status !== 'active' || row.role !== member.role) throw new Forbidden();
+}
+
 /**
- * One all-or-nothing action. Order matters: lock, check the caller's view of the tree,
- * run the caller's check, and only then create the action, so the check never sees its own action.
+ * One transaction under the tree lock, for a write by this member that needs no history entry (a pending upload).
+ * The member's role and status are read again after the lock is taken, so a removal or demotion that has committed is never missed.
+ */
+export function withMemberLock<T>(d: Kysely<Database>, member: Pick<Member, 'id' | 'role'>, fn: (tx: Tx) => Promise<T>, opts: { joining?: true } = {}): Promise<T> {
+  return d.transaction().execute(async (tx) => {
+    await lockTree(tx);
+    if (!opts.joining) await assertActive(tx, member);
+    return fn(tx);
+  });
+}
+
+/** Creates the action, runs the writes under it, and drops the action again if nothing changed. Shared by `withAction` and the operator path. */
+export async function recordAction<T>(tx: Tx, actorId: string, info: ActionInfo, fn: (tx: Tx, actionId: number) => Promise<T>): Promise<T> {
+  const summary = typeof info.summary === 'function' ? info.summary() : info.summary;
+  const { id } = await tx.insertInto('actions')
+    .values({ member_id: actorId, kind: info.kind, summary, import_id: info.importId ?? null })
+    .returning('id').executeTakeFirstOrThrow();
+  await sql`select set_config('familytree.action', ${String(id)}, true)`.execute(tx);
+  const result = await fn(tx, id);
+  const n = await tx.selectFrom('changes').select(({ fn }) => fn.countAll<number>().as('n')).where('action_id', '=', id).executeTakeFirstOrThrow();
+  if (Number(n.n) === 0) await tx.deleteFrom('actions').where('id', '=', id).execute();
+  return result;
+}
+
+/**
+ * One all-or-nothing action. Order matters: lock, check the acting member is still who the request thought,
+ * check the caller's view of the tree, run the caller's check, and only then create the action, so the check never sees its own action.
  */
 export async function withAction<T>(
-  d: Kysely<Database>, member: Pick<Member, 'id'>, info: ActionInfo,
+  d: Kysely<Database>, member: Pick<Member, 'id' | 'role'>, info: ActionInfo,
   fn: (tx: Tx, actionId: number) => Promise<T>, guard: Guard = {},
 ): Promise<T> {
   return d.transaction().execute(async (tx) => {
-    await sql`select 1 from tree_info where id = 1 for update`.execute(tx);
+    await lockTree(tx);
+    if (!guard.joining) await assertActive(tx, member);
     if (guard.basedOn !== undefined && (await latestActionId(tx)) !== guard.basedOn) throw new StaleError();
     await guard.check?.(tx);
-    const { id } = await tx.insertInto('actions')
-      .values({ member_id: member.id, kind: info.kind, summary: info.summary, import_id: info.importId ?? null })
-      .returning('id').executeTakeFirstOrThrow();
-    await sql`select set_config('familytree.action', ${String(id)}, true)`.execute(tx);
-    const result = await fn(tx, id);
-    const n = await tx.selectFrom('changes').select(({ fn }) => fn.countAll<number>().as('n')).where('action_id', '=', id).executeTakeFirstOrThrow();
-    if (Number(n.n) === 0) await tx.deleteFrom('actions').where('id', '=', id).execute();
-    return result;
+    return recordAction(tx, member.id, info, fn);
   });
 }
 
