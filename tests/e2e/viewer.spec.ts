@@ -65,3 +65,14 @@ test('phone', async ({ page }) => {
   await page.getByTestId('panel').getByRole('button', { name: 'Rana Aziz' }).click();
   await expect(page.getByRole('heading', { name: 'Rana Aziz' })).toBeVisible();
 });
+test('lines are drawn underneath boxes and pills', async ({ page }) => {
+  await page.goto('/');
+  await box(page, 'Tariq Aziz').click(); // Adam gets a pill under his box
+  await expect(page.getByTestId('tree').getByRole('button', { name: /partner and 1 child/ })).toBeVisible();
+  const layers = await page.evaluate(() => {
+    const z = (el: Element | null) => (el ? Number.parseInt(getComputedStyle(el).zIndex, 10) : NaN);
+    const pill = [...document.querySelectorAll('.pill')][0];
+    return { node: z(pill.closest('.react-flow__node')), lines: z(document.querySelector('.react-flow__viewport-portal')) || 0 };
+  });
+  expect(layers.node).toBeGreaterThan(layers.lines);
+});

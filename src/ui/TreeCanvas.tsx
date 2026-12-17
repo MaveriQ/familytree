@@ -106,7 +106,7 @@ function Inner({ tree, layout, selected, onSelect, onOpenFold, onOpenCouple, vie
   const nodes = useMemo<Node[]>(() => {
     const out: Node[] = [];
     const place = (id: string, type: string, x: number, y: number, w: number, h: number, data: object) =>
-      out.push({ id, type, position: { x: x - w / 2, y: y - h / 2 }, width: w, height: h, style: { width: w, height: h }, data: data as Record<string, unknown>, draggable: false, selectable: false, focusable: false });
+      out.push({ id, type, position: { x: x - w / 2, y: y - h / 2 }, width: w, height: h, style: { width: w, height: h }, data: data as Record<string, unknown>, draggable: false, selectable: false, focusable: false, zIndex: 10 });
     for (const l of layout.lines) {
       if (l.label) place(`l:${l.id}`, 'label', l.label.x, l.label.y, l.label.w, l.label.h, { familyId: l.familyId, lines: l.label.lines, related: l.related } satisfies LabelData);
     }
