@@ -15,6 +15,7 @@
     "db:import": "tsx scripts/import-file.ts"
   },
   "dependencies": {
+    "@clerk/nextjs": "7.15.2",
     "@xyflow/react": "^13.1.0",
     "elkjs": "^0.12.2",
     "kysely": "^0.29.10",

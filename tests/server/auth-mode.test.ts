@@ -37,3 +37,8 @@ test('refusals are all Forbidden, with their own words', () => {
   expect(new Forbidden().message).toBe("You don't have permission to do that.");
   expect(FromTree).toBe(Forbidden);
 });
+test('the test runner never sees real Clerk keys, whatever .env.local holds', () => {
+  expect(process.env.CLERK_SECRET_KEY ?? '').toBe('');
+  expect(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '').toBe('');
+  expect(authMode(process.env)).toBe('off');
+});
