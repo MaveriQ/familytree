@@ -59,7 +59,7 @@ export async function reviewImport(d: Kysely<Database>, member: Member, id: numb
   return { review: buildReview(existing, incoming, problems, matches), based, fileName: row.file_name };
 }
 
-export type ApplyResult = { actionId: number } | { unchanged: true } | { stale: true } | { alreadyApplied: true };
+export type ApplyResult = { actionId: number; newPeople: number; details: number } | { unchanged: true } | { stale: true } | { alreadyApplied: true };
 
 export async function applyPendingImport(d: Kysely<Database>, member: Member, id: number, decisions: Decisions, based: number): Promise<ApplyResult> {
   assertCan(member, 'import');
@@ -80,7 +80,7 @@ export async function applyPendingImport(d: Kysely<Database>, member: Member, id
       }
       await tx.updateTable('actions').set({ summary: `Imported ${row.file_name}: ${n} new ${n === 1 ? 'person' : 'people'}, ${m} ${m === 1 ? 'detail' : 'details'}` }).where('id', '=', actionId).execute();
       await tx.updateTable('imports').set({ status: 'applied', action_id: actionId }).where('id', '=', id).execute();
-      return { actionId };
+      return { actionId, newPeople: n, details: m };
     }, {
       basedOn: based,
       check: async (tx) => {

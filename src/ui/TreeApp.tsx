@@ -8,6 +8,7 @@ import type { Tree, TreeData } from '@/domain/types';
 import { layoutFocus } from '@/layout/focus';
 import type { Layout } from '@/layout/types';
 import { layoutWhole } from '@/layout/whole';
+import NavLinks from './NavLinks';
 import PersonPanel from './PersonPanel';
 import TreeCanvas from './TreeCanvas';
 
@@ -61,7 +62,7 @@ const store = (key: string, value: string | null) => {
   window.dispatchEvent(new Event('familytree-storage'));
 };
 
-export default function TreeApp({ data, start, checks: problems, storeKey }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[] }) {
+export default function TreeApp({ data, start, checks: problems, storeKey, can, notice }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null }) {
   const baseTree = useMemo(() => fromData(data), [data]);
   const meKey = `familytree.me.${storeKey}`;
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -115,11 +116,13 @@ export default function TreeApp({ data, start, checks: problems, storeKey }: { d
     <div className="app">
       <header className="bar" ref={barRef}>
         <h1>Family tree</h1>
+        <NavLinks can={can} current="tree" />
         <div className="seg" role="group" aria-label="View">
           <button type="button" aria-pressed={mode === 'around'} onClick={() => setMode('around')}>Around a person</button>
           <button type="button" aria-pressed={mode === 'whole'} onClick={() => setMode('whole')}>Whole tree</button>
         </div>
         <div className="notice">
+          {notice && <span role="status">{notice}</span>}
           {problems.length > 0 && (
             <button type="button" className="link" onClick={() => setShowProblems((v) => !v)}>
               {problems.length === 1 ? '1 thing to check' : `${problems.length} things to check`}

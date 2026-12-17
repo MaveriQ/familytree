@@ -23,3 +23,10 @@ export function db(): Kysely<Database> {
   }
   return g.__familytreeDb;
 }
+
+/** Closes the shared pool, so the next db() reads DATABASE_URL again. */
+export async function closeDb(): Promise<void> {
+  const d = g.__familytreeDb;
+  g.__familytreeDb = undefined;
+  await d?.destroy();
+}
