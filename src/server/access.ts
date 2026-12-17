@@ -1,2 +1,37 @@
+import type { Tree } from '@/domain/types';
+
 export type Role = 'owner' | 'editor' | 'viewer';
 export interface Member { id: string; name: string; role: Role }
+export type Action = 'read' | 'edit' | 'import' | 'export-without-living' | 'export-everything'
+  | 'history' | 'originals' | 'merge' | 'members' | 'photos';
+export const ALL_ACTIONS: Action[] = ['read', 'edit', 'import', 'export-without-living', 'export-everything', 'history', 'originals', 'merge', 'members', 'photos'];
+
+/** `none` is never returned yet: it is where "this member can only reach part of the tree" will go. */
+export type Visibility = 'full' | 'public' | 'basic' | 'none';
+export interface Access {
+  member: Member;
+  can(action: Action, personId?: string): boolean;
+  see(personId: string): Visibility;
+}
+
+const OWNER_ONLY: Action[] = ['export-everything', 'originals', 'merge', 'members'];
+const VIEWER: Action[] = ['read', 'export-without-living'];
+
+/**
+ * The one permission check. Every read, edit, export and photo request is decided here,
+ * from the member and, later, the person concerned. `personId` is accepted and ignored for now.
+ */
+export function accessFor(member: Member, tree: Tree): Access {
+  return {
+    member,
+    can(action) {
+      if (member.role === 'owner') return true;
+      if (member.role === 'editor') return !OWNER_ONLY.includes(action);
+      return VIEWER.includes(action);
+    },
+    see(personId) {
+      if (member.role !== 'viewer') return 'full';
+      return tree.people.get(personId)?.living === 'deceased' ? 'public' : 'basic';
+    },
+  };
+}
