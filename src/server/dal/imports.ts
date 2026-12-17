@@ -8,7 +8,7 @@ import { toStored } from '@/gedcom/store';
 import type { Problem } from '@/gedcom/node';
 import { applyImport, buildReview, idAllocator, type Decisions, type Review } from '@/import/review';
 import type { Member } from '../access';
-import { latestActionId, readSnapshot, StaleError, withAction } from './action';
+import { latestActionId, readSnapshot, StaleError, withAction, withMemberLock } from './action';
 import { assertCan, Forbidden, loadStored, saveStored } from './tree';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -33,14 +33,17 @@ function readFile(bytes: Uint8Array): { stored: StoredTree; problems: Problem[];
 }
 
 /** Keeps the file as it came, and checks it can be read. Nothing is stored for a file that can't. */
-export async function uploadImport(d: Kysely<Database>, member: Member, fileName: string, bytes: Uint8Array): Promise<number> {
+export async function uploadImport(d: Kysely<Database>, member: Member, fileName: string, bytes: Uint8Array, pause?: () => Promise<void>): Promise<number> {
   assertCan(member, 'import');
-  const { version } = readFile(bytes);
-  const row = await d.insertInto('imports').values({
-    member_id: member.id, file_name: fileName, bytes: Buffer.from(bytes), sha256: createHash('sha256').update(bytes).digest('hex'),
-    version, status: 'pending', based_on: await latestActionId(d), action_id: null,
-  }).returning('id').executeTakeFirstOrThrow();
-  return row.id;
+  const { version } = readFile(bytes);              // parsing stays outside the lock
+  await pause?.();                                  // tests only: a moment between "may import" and "saved"
+  return withMemberLock(d, member, async (tx) => {  // the member is checked again, under the lock, right before the write
+    const row = await tx.insertInto('imports').values({
+      member_id: member.id, file_name: fileName, bytes: Buffer.from(bytes), sha256: createHash('sha256').update(bytes).digest('hex'),
+      version, status: 'pending', based_on: await latestActionId(tx), action_id: null,
+    }).returning('id').executeTakeFirstOrThrow();
+    return row.id;
+  });
 }
 
 async function pending(d: Kysely<Database>, id: number) {
@@ -96,9 +99,11 @@ export async function applyPendingImport(d: Kysely<Database>, member: Member, id
   }
 }
 
-export async function cancelImport(d: Kysely<Database>, member: Member, id: number): Promise<void> {
+export async function cancelImport(d: Kysely<Database>, member: Member, id: number, pause?: () => Promise<void>): Promise<void> {
   assertCan(member, 'import');
-  await d.deleteFrom('imports').where('id', '=', id).where('status', '=', 'pending').where('member_id', '=', member.id).execute();
+  await pause?.();                                  // tests only
+  await withMemberLock(d, member, (tx) =>
+    tx.deleteFrom('imports').where('id', '=', id).where('status', '=', 'pending').where('member_id', '=', member.id).execute());
 }
 
 /** The file exactly as uploaded. Owners only, and only once it has been applied. */
