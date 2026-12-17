@@ -5,12 +5,11 @@ import type { TreeData } from '@/domain/types';
 import { storedToTree } from '@/gedcom/derive';
 import { emptyStored, type ChildLink, type Dialect, type Node, type PartnerLink, type StoredFamily, type StoredPerson, type StoredRecord, type StoredTree, type Unit } from '@/gedcom/node';
 import { ALL_ACTIONS, accessFor, type Action, type Member } from '../access';
+import { Forbidden } from '../errors';
 import { checksFor, treeFor } from '../redact';
 import { latestActionId, readSnapshot, type Tx } from './action';
 
-export class Forbidden extends Error {
-  constructor() { super("You don't have permission to do that."); this.name = 'Forbidden'; }
-}
+export { Forbidden };
 
 /** For actions that don't depend on a particular person: the same check, with nobody in particular in mind. */
 export function assertCan(member: Member, action: Action): void {
