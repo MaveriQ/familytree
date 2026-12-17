@@ -1,4 +1,4 @@
-import { convertUnit, type ConversionNote } from './convert';
+import { convertRecordTag, convertUnit, type ConversionNote } from './convert';
 import type { Dialect, Node, StoredTree } from './node';
 
 export type { ConversionNote } from './convert';
@@ -9,7 +9,7 @@ function valueOf(n: Node, version: Dialect): string | undefined {
   const v = n.value;
   if (v === undefined || v === '') return undefined;
   if (n.dangling || POINTER.test(v)) return v;
-  return version === '7.0' ? (v.startsWith('@') ? `@${v}` : v) : v.replace(/@/g, '@@');
+  return version === '7.0' ? (v.startsWith('@') ? `@${v}` : v) : v.replace(/@#D[^@]*@|@/g, (m) => (m.length > 1 ? m : '@@'));
 }
 
 /** Pieces of `text` no longer than `first` and then `rest` characters, never split at a space or an @. */
@@ -70,6 +70,9 @@ export function writeGedcom(s: StoredTree, version: Dialect): { text: string; no
   out.push('1 SOUR FAMILYTREE');
   out.push('1 GEDC', `2 VERS ${version}`);
   if (version === '5.5.1') { out.push('2 FORM LINEAGE-LINKED'); out.push('1 CHAR UTF-8'); }
+  if (version === '5.5.1' && s.schema.length) {
+    notes.push({ recordId: 'HEAD', what: 'GEDCOM 7.0 declares custom tags at the top of the file, which 5.5.1 has no place for. The tags themselves are kept as they are.' });
+  }
   if (version === '7.0' && s.schema.length) {
     out.push('1 SCHMA');
     for (const t of s.schema) out.push(`2 TAG ${t.tag} ${t.uri}`);
@@ -102,7 +105,9 @@ export function writeGedcom(s: StoredTree, version: Dialect): { text: string; no
     for (const c of f.children) emit({ tag: 'CHIL', ref: c.personId, children: nodesFrom(c.onFamily, c.dialect, f.id) }, 1, version, out);
   }
   for (const r of s.records) {
-    const head: Node = { tag: r.tag, value: r.value, children: nodesOf(r.units, r.id) };
+    const conv = convertRecordTag(r.tag, r.dialect, version, r.id);
+    notes.push(...conv.notes);
+    const head: Node = { tag: conv.tag, value: r.value, children: nodesOf(r.units, r.id) };
     emit(head, 0, version, out, r.id);
   }
   if (generated) out.push(`0 @${generated}@ SUBM`, '1 NAME');
