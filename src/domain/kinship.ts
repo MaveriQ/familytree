@@ -80,7 +80,7 @@ export function findKinship(tree: Tree, a: string, b: string): Kinship | null {
   return { ...best, ways: found.length };
 }
 
-const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+export const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 
 export function coupleLabel(tree: Tree, a: string, b: string): string | null {
   const k = findKinship(tree, a, b);
