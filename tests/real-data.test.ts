@@ -5,6 +5,9 @@ import { parseGedcom } from '@/gedcom/parse';
 import { coupleLabel } from '@/domain/kinship';
 import { relationToMe } from '@/domain/relation';
 import { toTree } from '@/gedcom/to-tree';
+import { focusMembers } from '@/layout/focus-members';
+import { layoutFocus } from '@/layout/focus';
+import { expectedFrom, layoutProblems } from './layout-checks';
 
 const dir = process.env.FAMILY_DATA_DIR ?? '../data';
 const expectedPath = path.join(dir, 'expected.json');
@@ -31,5 +34,18 @@ describe.skipIf(!present)('relationship to me in the real combined file', () => 
   test.each((expected?.relationsToMe ?? []) as { me: string; other: string; text: string }[])('$me sees $other', ({ me, other, text }) => {
     const { tree } = load('family-tree-combined.ged');
     expect(relationToMe(tree, me, other)).toBe(text);
+  });
+});
+
+describe.skipIf(!present)('the around-a-person layout for everyone in the combined file', () => {
+  test('every person gets a correct layout', () => {
+    const { tree } = load('family-tree-combined.ged');
+    const failures: string[] = [];
+    for (const id of tree.people.keys()) {
+      const m = focusMembers(tree, id, new Set());
+      const found = layoutProblems(layoutFocus(tree, id, new Set()), expectedFrom(tree, [...m.rows.keys()], m.folds));
+      if (found.length) failures.push(`${id}: ${found.join('; ')}`);
+    }
+    expect(failures).toEqual([]);
   });
 });
