@@ -1,6 +1,7 @@
 import { Client } from 'pg';
 import { makeDb } from '../../src/db/client';
 import { migrate } from '../../src/db/migrations';
+import { activateTestMembers } from './test-members';
 import { adminUrl, templateUrl } from './urls';
 
 export default async function setup() {
@@ -15,5 +16,6 @@ export default async function setup() {
   await admin.end();
   const d = makeDb(templateUrl());
   await migrate(d);
+  await activateTestMembers(d);
   await d.destroy();
 }

@@ -12,9 +12,11 @@
     "typecheck": "tsc --noEmit",
     "db:up": "docker compose up -d --wait db",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:import": "tsx scripts/import-file.ts"
+    "db:import": "tsx scripts/import-file.ts",
+    "owner:claim": "tsx scripts/claim-owner.ts"
   },
   "dependencies": {
+    "@clerk/nextjs": "7.15.2",
     "@xyflow/react": "^13.1.0",
     "elkjs": "^0.12.2",
     "kysely": "^0.29.10",

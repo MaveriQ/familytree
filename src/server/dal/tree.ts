@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { Database } from '@/db/schema';
 import type { Check } from '@/domain/checks';
@@ -5,12 +6,11 @@ import type { TreeData } from '@/domain/types';
 import { storedToTree } from '@/gedcom/derive';
 import { emptyStored, type ChildLink, type Dialect, type Node, type PartnerLink, type StoredFamily, type StoredPerson, type StoredRecord, type StoredTree, type Unit } from '@/gedcom/node';
 import { ALL_ACTIONS, accessFor, type Action, type Member } from '../access';
+import { Forbidden } from '../errors';
 import { checksFor, treeFor } from '../redact';
 import { latestActionId, readSnapshot, type Tx } from './action';
 
-export class Forbidden extends Error {
-  constructor() { super("You don't have permission to do that."); this.name = 'Forbidden'; }
-}
+export { Forbidden };
 
 /** For actions that don't depend on a particular person: the same check, with nobody in particular in mind. */
 export function assertCan(member: Member, action: Action): void {
@@ -147,7 +147,9 @@ export async function readTreeFor(d: Kysely<Database>, member: Member): Promise<
   const want = [info.start_person, process.env.FAMILY_START].find((x): x is string => !!x && ids.has(x));
   return {
     data, start: want ?? data.people[0].id, checks: checksFor(a, tree),
-    storeKey: info.store_key, version, can: ALL_ACTIONS.filter((x) => a.can(x)),
+    // The browser's "This is me" is kept per member; the key reveals no member id.
+    storeKey: createHash('sha256').update(`${info.store_key}:${member.id}`).digest('hex').slice(0, 24),
+    version, can: ALL_ACTIONS.filter((x) => a.can(x)),
   };
 }
 

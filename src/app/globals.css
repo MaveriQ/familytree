@@ -83,3 +83,8 @@ button { font: inherit; color: inherit; }
 .actions { margin-top: 20px; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.bar .account { margin-left: auto; display: flex; align-items: center; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.members .help { color: #4a5a4d; font-size: 13px; }
+.members fieldset { border: 1px solid #d4ddd5; margin: 8px 0; }

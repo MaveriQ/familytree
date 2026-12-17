@@ -1,12 +1,16 @@
 import Link from 'next/link';
 import { connection } from 'next/server';
 import { treePage } from '@/server/dal/page-data';
+import AccountButton from '@/ui/AccountButton';
+import Gate from '@/ui/Gate';
 import TreeApp from '@/ui/TreeApp';
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ imported?: string }> }) {
   await connection(); // read the database on every request, never at build time
   const { imported } = await searchParams;
   const page = await treePage();
+  if (page.kind === 'signed-out') return <Gate kind={page.setUp ? 'signed-out' : 'not-set-up'} />;
+  if (page.kind === 'no-access') return <Gate kind={page.invitation ? 'invited' : 'no-access'} invitation={page.invitation} />;
   if (page.kind === 'forbidden') {
     return (
       <main className="message">
@@ -26,5 +30,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
   const m = /^(\d+),(\d+)$/.exec(imported ?? '');
   const notice = !imported ? null : !m ? 'Imported.' : m[1] === '0' && m[2] === '0' ? 'Nothing in that file changed the tree.'
     : `Imported ${m[1]} new ${m[1] === '1' ? 'person' : 'people'} and ${m[2]} ${m[2] === '1' ? 'detail' : 'details'}.`;
-  return <TreeApp data={view.data} start={view.start} checks={view.checks} storeKey={view.storeKey} can={view.can} notice={notice} />;
+  return <TreeApp data={view.data} start={view.start} checks={view.checks} storeKey={view.storeKey} can={view.can} notice={notice} account={<AccountButton />} />;
 }

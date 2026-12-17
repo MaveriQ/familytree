@@ -62,7 +62,7 @@ const store = (key: string, value: string | null) => {
   window.dispatchEvent(new Event('familytree-storage'));
 };
 
-export default function TreeApp({ data, start, checks: problems, storeKey, can, notice }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null }) {
+export default function TreeApp({ data, start, checks: problems, storeKey, can, notice, account }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode }) {
   const baseTree = useMemo(() => fromData(data), [data]);
   const meKey = `familytree.me.${storeKey}`;
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -129,6 +129,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
             </button>
           )}
         </div>
+        {account && <div className="account">{account}</div>}
       </header>
       {showProblems && (
         <section className="problems" aria-label="Things to check">

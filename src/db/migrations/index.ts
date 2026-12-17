@@ -2,8 +2,9 @@ import type { Kysely } from 'kysely';
 import { Migrator, type Migration } from 'kysely/migration';
 import type { Database } from '../schema';
 import { migration0001 } from './0001_tree';
+import { migration0002 } from './0002_access';
 
-export const migrations: Record<string, Migration> = { '0001_tree': migration0001 };
+export const migrations: Record<string, Migration> = { '0001_tree': migration0001, '0002_access': migration0002 };
 
 export async function migrate(d: Kysely<Database>): Promise<void> {
   const migrator = new Migrator({ db: d, provider: { getMigrations: async () => migrations } });

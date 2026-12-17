@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+vi.mock('@/server/auth/identity');
 import { closeDb } from '@/db/client';
 import { GET as exportGET } from '@/app/api/export/route';
 import { POST as uploadPOST } from '@/app/api/imports/route';
@@ -7,11 +8,11 @@ import { GET as originalGET } from '@/app/api/imports/[id]/original/route';
 import { listHistory } from '@/server/dal/history';
 import { applyPendingImport, reviewImport, uploadImport } from '@/server/dal/imports';
 import { listNotDeceased } from '@/server/dal/living';
-import { currentMember } from '@/server/dal/member';
 import { asMember } from '@/server/dal/session';
 import { Forbidden, readTreeFor } from '@/server/dal/tree';
 import { allSuggested } from '../fixtures/stored';
 import { owner, seeded, urlOf } from '../db/helpers';
+import { signInAs } from './sign-in';
 
 const LIVING_SECRETS = ['Lenny', '1960', 'private note text', 'chess'];
 const url = (p: string) => `http://127.0.0.1${p}`;
@@ -26,10 +27,11 @@ beforeEach(async () => {
   const { review, based } = await reviewImport(d, owner, appliedId, {});
   await applyPendingImport(d, owner, appliedId, allSuggested(review, {}), based);
   pending = 0;
+  signInAs('test-owner');                    // a visitor who is not signed in is covered in entry-points.test.ts
 });
-afterEach(async () => { delete process.env.FAMILY_ACT_AS; await closeDb(); });
+afterEach(async () => { await closeDb(); });
 
-const as = (role: string) => { process.env.FAMILY_ACT_AS = role; };
+const as = (role: string) => signInAs(`test-${role}`);
 const upload = (text: string) => {
   const form = new FormData();
   form.set('file', new File([text], 'x.ged', { type: 'text/plain' }));
@@ -110,9 +112,5 @@ describe('pages', () => {
     const view = (await asMember(async (d, m) => readTreeFor(d, m)))!;
     const exp = await (await exportGET(new Request(url('/api/export?version=7.0&living=leave-out')))).text();
     for (const secret of LIVING_SECRETS) { expect(JSON.stringify(view)).not.toContain(secret); expect(exp).not.toContain(secret); }
-  });
-  test('the acting member comes from FAMILY_ACT_AS', async () => {
-    as('viewer');
-    expect((await asMember(async (d) => currentMember(d))).role).toBe('viewer');
   });
 });
