@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { personDetails, saveDetail, saveRelative } from '@/app/editor/actions';
+import { personDetails, saveDetail, savePersonStatus, saveRelative } from '@/app/editor/actions';
 import { availableFacts, factPayload } from '@/edit/facts';
 import type { Relationship } from '@/edit/relative';
 import type { Tree } from '@/domain/types';
@@ -18,6 +18,7 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
   const [draft, edit] = useState<Row | null>(null);
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState(false);
+  const [status, setStatus] = useState<Details['personStatus']>(null);
   useEffect(() => {
     let live = true;
     void personDetails(id, family).then((value) => {
@@ -48,6 +49,30 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
 
   return <section className="editor-fields" aria-label={family ? 'Relationship details' : 'Person details'}>
     <p role="status">{message || (!details ? 'Loading details…' : '')}</p>
+    {!family && !draft && details?.token && <form onSubmit={(event) => {
+      event.preventDefault();
+      if (!status || !details.token) return;
+      setBusy(true);
+      void savePersonStatus(id, details.token, status, reveal).then(async (result) => {
+        if (!result.ok) { setMessage(result.error); return; }
+        setDetails(await personDetails(id));
+        setStatus(null);
+        setReveal(false);
+        setMessage('Saved.');
+        router.refresh();
+      }).catch(() => setMessage('The change could not be saved.')).finally(() => setBusy(false));
+    }}>
+      <label>Living status <select value={status ?? details.personStatus ?? 'not-sure'} onChange={(event) => {
+        setStatus(event.target.value as Details['personStatus']); setReveal(false);
+      }}>
+        <option value="not-sure">Not sure</option><option value="living">Living</option><option value="deceased">Deceased</option>
+      </select></label>
+      {status === 'deceased' && <label>
+        <input type="checkbox" checked={reveal} onChange={(event) => setReveal(event.target.checked)} />
+        Confirm that this may make the person’s details visible to view-only members
+      </label>}
+      {!!status && status !== details.personStatus && <button disabled={busy}>Save living status</button>}
+    </form>}
     {details && <ul>{details.rows.map((row) => <li key={row.index} dir="auto">
       {row.label}{row.value && ' · ' + row.value}{row.date && ' · ' + row.date}{row.place && ' · ' + row.place}
       {row.editable && <button type="button" onClick={() => change(row)}>Edit {row.label}</button>}
@@ -95,6 +120,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
   const [name, setName] = useState('');
   const [family, setFamily] = useState('');
   const [existing, setExisting] = useState('');
+  const [separatePerson, setSeparatePerson] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const choices = tree && anchor ? [...tree.families.values()].filter((entry) =>
@@ -106,10 +132,11 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
     setBusy(true);
     setMessage('');
     try {
-      const result = await saveRelative({ anchor, relation, name, existing: existing || undefined, family: family || undefined }, version);
+      const result = await saveRelative({ anchor, relation, name, existing: existing || undefined, family: family || undefined, separatePerson }, version);
       if (!result.ok) { setMessage(result.error); return; }
       setName('');
       setExisting('');
+      setSeparatePerson(false);
       setMessage('Saved.');
       if (!another) onSaved?.(result.value);
       router.refresh();
@@ -130,7 +157,8 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
       </option>)}
     </select></label>}
     {existing ? <p>Link {tree?.people.get(existing)?.name} <button type="button" onClick={() => setExisting('')}>Clear</button></p> :
-      <label>Name <input required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} /></label>}
+      <label>Name <input required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); setSeparatePerson(false); }} /></label>}
+    {message.startsWith('A person already uses') && <label><input type="checkbox" checked={separatePerson} onChange={(event) => setSeparatePerson(event.target.checked)} />Create a different person</label>}
     {anchor && <PersonSearch onSelect={setExisting} />}
     <div><button disabled={busy}>Save</button>
       {anchor && <button type="button" disabled={busy || (!name.trim() && !existing)} onClick={() => void save(true)}>Save and add another</button>}

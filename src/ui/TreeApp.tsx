@@ -1,5 +1,7 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
+import { saveStartingPerson } from '@/app/editor/actions';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { findKinship } from '@/domain/kinship';
 import type { Check } from '@/domain/checks';
@@ -68,6 +70,8 @@ const store = (key: string, value: string | null) => {
 };
 
 export default function TreeApp({ data, start, checks: problems, storeKey, can, notice, account, requestedPerson, version }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode; requestedPerson?: string; version: number }) {
+  const router = useRouter();
+  const [editorMessage, setEditorMessage] = useState('');
   const baseTree = useMemo(() => fromData(data), [data]);
   const meKey = `familytree.me.${storeKey}`;
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -157,6 +161,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
           <button type="button" aria-pressed={mode === 'whole'} onClick={() => setMode('whole')}>Whole tree</button>
         </div>
         <div className="notice">
+          {editorMessage && <span role="status">{editorMessage}</span>}
           {notice && <span role="status">{notice}</span>}
           {problems.length > 0 && (
             <button type="button" className="link" onClick={() => setShowProblems((v) => !v)}>
@@ -241,6 +246,13 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
               <button type="button" onClick={() => { select(id); setPanelOpen(true); setOpenEditor({ person: id, section: 'details' }); closeMenu(true); }}>Edit details</button>
               <button type="button" onClick={() => { select(id); setPanelOpen(true); setOpenEditor({ person: id, section: 'add' }); closeMenu(true); }}>Add relative</button>
             </>}
+            {can.includes('members') && <button type="button" onClick={() => {
+              closeMenu(true);
+              void saveStartingPerson(id).then((result) => {
+                setEditorMessage(result.ok ? 'Starting person saved.' : result.error);
+                if (result.ok) router.refresh();
+              }).catch(() => setEditorMessage('The starting person could not be saved.'));
+            }}>Set as starting person</button>}
             <button type="button" onClick={() => { store(meKey, me === id ? null : id); select(id); closeMenu(true); }}>
               {me === id ? 'Clear This is me' : 'This is me'}
             </button>

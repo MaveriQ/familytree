@@ -16,7 +16,7 @@ import { assertCan, loadStored, saveStored } from './tree';
 const unit = (tag: string, value: string): Unit => ({ dialect: '7.0', node: { tag, value, children: [] } });
 const idFor = (prefix: string) => prefix + randomUUID().replaceAll('-', '');
 type TextField = { tag: 'NAME' | 'SEX' | 'NOTE'; index: number; value: string };
-type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string };
+type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string; separatePerson?: boolean };
 
 function digest(units: Unit[]) {
   return createHash('sha256').update(JSON.stringify(units)).digest('hex');
@@ -45,6 +45,7 @@ export async function detailsFor(db: Kysely<Database>, member: Member, id: strin
   if (!record) return null;
   return {
     name: personOf(person).name,
+    personStatus: editable ? personOf(person).living : null,
     token: editable ? digest(record.units) : null,
     rows: record.units.flatMap(({ node }, index) => {
       const label = FACT_LABELS[node.tag] ?? ({ NAME: 'Name', SEX: 'Sex', NOTE: 'Note' } as Record<string, string>)[node.tag];
@@ -146,6 +147,11 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
     if (!anchor && next.people.length) throw new AccessError('Choose a person to link.');
     const id = existing?.id ?? idFor('I');
     if (id === anchor?.id) throw new AccessError('Choose a different person.');
+    if (!existing && input.separatePerson !== true && next.people.some((entry) => {
+      const person = personOf(entry);
+      const comparable = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+      return [person.name, ...person.otherNames].some((name) => comparable(name) === comparable(input.name!));
+    })) throw new AccessError('A person already uses that name. Find and link them, or confirm this is a different person.');
     if (!existing) next.people.push({ id, placeholder: false, units: [unit('NAME', input.name!.trim())] });
     if (anchor) {
       const parentFamilies = childrenIn(next, anchor.id);
@@ -192,4 +198,41 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
     await saveStored(tx, before, next);
     return id;
   }, { basedOn: version });
+}
+
+export async function setStartingPerson(db: Kysely<Database>, member: Member, id: string) {
+  assertCan(member, 'members');
+  if (member.revision === undefined) throw new Forbidden();
+  await withAction(db, member, { kind: 'edit', summary: 'Changed the starting person' }, async (tx) => {
+    const exists = await tx.selectFrom('people').select('id').where('id', '=', id).executeTakeFirst();
+    if (!exists) throw new AccessError('That person is no longer available.');
+    await tx.updateTable('tree_info').set({ start_person: id }).where('id', '=', 1).execute();
+  });
+}
+
+export async function setPersonStatus(db: Kysely<Database>, member: Member, id: string, token: string,
+  status: 'living' | 'not-sure' | 'deceased', reveal: boolean) {
+  requireEdit(member);
+  if (!['living', 'not-sure', 'deceased'].includes(status)) throw new AccessError('Choose a living status.');
+  await withAction(db, member, { kind: 'edit', summary: 'Changed a person’s living status' }, async (tx) => {
+    const before = await loadStored(tx);
+    const next = structuredClone(before);
+    const person = next.people.find((entry) => entry.id === id);
+    if (!person) throw new AccessError('That person is no longer available.');
+    if (digest(person.units) !== token) throw new StaleError();
+    const current = personOf(person).living;
+    if (current === status) return;
+    if (current === 'deceased') throw new AccessError('Review the recorded death, burial or cremation before changing this status.');
+    const isAssertion = ({ node }: Unit) => node.tag === 'NO' && node.value?.trim().toUpperCase() === 'DEAT';
+    if (person.units.some((entry) => isAssertion(entry) && entry.node.children.length)) {
+      throw new AccessError('The living status has supporting details. Review them before changing it.');
+    }
+    person.units = person.units.filter((entry) => !isAssertion(entry));
+    if (status === 'living') person.units.push(unit('NO', 'DEAT'));
+    if (status === 'deceased') {
+      if (reveal !== true) throw new AccessError('Confirm that this can make the person’s details visible.');
+      person.units.push(unit('DEAT', 'Y'));
+    }
+    await saveStored(tx, before, next);
+  });
 }

@@ -1,6 +1,6 @@
 'use server';
 
-import { addRelative, detailsFor, patchDetail } from '@/server/dal/editor';
+import { addRelative, detailsFor, patchDetail, setPersonStatus, setStartingPerson } from '@/server/dal/editor';
 import { AccessError, Forbidden } from '@/server/errors';
 import { StaleError } from '@/server/dal/action';
 import { findPeople } from '@/server/dal/search';
@@ -53,4 +53,12 @@ export async function previewRemoval(target: Removal) {
 
 export async function applyRemoval(target: Removal, version: number) {
   return mutation(() => asMember((db, member) => removeFromTree(db, member, target, version)));
+}
+
+export async function savePersonStatus(id: string, token: string, status: Parameters<typeof setPersonStatus>[4], reveal: boolean) {
+  return mutation(() => asMember((db, member) => setPersonStatus(db, member, id, token, status, reveal)));
+}
+
+export async function saveStartingPerson(id: string) {
+  return mutation(() => asMember((db, member) => setStartingPerson(db, member, id)));
 }
