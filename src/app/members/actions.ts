@@ -31,7 +31,9 @@ export async function sendAgain(id: string): Promise<Done> {
   return run(async (d, m) => `Invitation sent to ${await resendInvitation(d, m, id, await inviteSender())} again.`);
 }
 export async function cancelInvite(id: string): Promise<Done> {
-  return run(async (d, m) => { await cancelInvitation(d, m, id, await inviteSender()); return 'Invitation cancelled.'; });
+  // Cancelling must work even when the email service is not configured, so the sender is only built if it is needed.
+  const lazy = { send: async () => { throw new Error('not used'); }, revoke: async (i: string) => (await inviteSender()).revoke(i) };
+  return run(async (d, m) => { await cancelInvitation(d, m, id, lazy); return 'Invitation cancelled.'; });
 }
 export async function setRole(id: string, role: string): Promise<Done> {
   if (!isRole(role)) return { error: 'Choose a role.' };

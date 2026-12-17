@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { Client } from 'pg';
+import { sql } from 'kysely';
 import { expect, test } from 'vitest';
-import { compareSource, takeSnapshot } from '../../scripts/rehearsal-snapshot';
+import { compareSource, takeSnapshot, verifyMarker } from '../../scripts/rehearsal-snapshot';
 import { freshDb, urlOf } from './helpers';
 import { adminUrl, urlFor } from './urls';
 import { plan2Db } from './plan2-db';
@@ -30,6 +31,20 @@ test('a source that does not exist stops the script, and no copy is left behind'
   expect(r.status).not.toBe(0);
   expect(r.stderr).toContain('There is no database named');
   expect(await databases()).toEqual(before);
+});
+test('an unreachable server stops the script before anything is created', async () => {
+  const src = await freshDb();
+  const r = run({ SOURCE_DB: new URL(urlOf(src)).pathname.slice(1), REHEARSAL_BASE_URL: 'postgres://familytree:familytree@127.0.0.1:1' });
+  expect(r.status).not.toBe(0);
+});
+test('the marker proves an address leads to the database made for this run, and nothing else', async () => {
+  const a = await freshDb(), b = await freshDb();
+  await sql`create table rehearsal_marker (run text not null)`.execute(a);
+  await sql`insert into rehearsal_marker values ('run-1')`.execute(a);
+  expect(await verifyMarker(urlOf(a), 'run-1')).toBe(true);
+  expect(await verifyMarker(urlOf(a), 'run-2')).toBe(false);   // another run's marker
+  expect(await verifyMarker(urlOf(b), 'run-1')).toBe(false);   // a different database with no marker
+  expect(await verifyMarker('postgres://familytree:familytree@127.0.0.1:1/x', 'run-1')).toBe(false);
 });
 test('a bad name is refused outright', () => {
   expect(run({ REHEARSAL_DB_NAME: 'x; drop database familytree' }).status).not.toBe(0);

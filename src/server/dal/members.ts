@@ -34,16 +34,27 @@ async function assertEmailFree(q: Q, email: string): Promise<void> {
 }
 
 /** Withdraws a Clerk invitation. A failure is remembered, never thrown, so the change that caused it still stands. */
-async function revokeOrRemember(d: Kysely<Database>, sender: InviteSender, invitationId: string | null): Promise<void> {
+const REVOKE_MS = 2000;
+/** Rejects if the email service takes longer than this: a stalled service must never hold up the owner. */
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('The email service did not answer in time.')), ms); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+async function revokeOrRemember(d: Kysely<Database>, sender: InviteSender, invitationId: string | null, timeoutMs = REVOKE_MS): Promise<void> {
   if (!invitationId) return;
-  try { await sender.revoke(invitationId); }
-  catch { await d.insertInto('pending_revocations').values({ clerk_invitation_id: invitationId }).onConflict((oc) => oc.doNothing()).execute(); }
+  try { await within(sender.revoke(invitationId), timeoutMs); }
+  catch {
+    try { await d.insertInto('pending_revocations').values({ clerk_invitation_id: invitationId }).onConflict((oc) => oc.doNothing()).execute(); }
+    catch { /* the database is unreachable too: the original problem is the one to report */ }
+  }
 }
 
 /** Tries every remembered revocation again. Returns how many are still left. */
-export async function retryRevocations(d: Kysely<Database>, sender: InviteSender): Promise<number> {
-  for (const r of await d.selectFrom('pending_revocations').select('clerk_invitation_id').execute()) {
-    try { await sender.revoke(r.clerk_invitation_id); await d.deleteFrom('pending_revocations').where('clerk_invitation_id', '=', r.clerk_invitation_id).execute(); }
+export async function retryRevocations(d: Kysely<Database>, sender: InviteSender, opts: { limit?: number; timeoutMs?: number } = {}): Promise<number> {
+  const { limit = 5, timeoutMs = REVOKE_MS } = opts;   // a few at a time, each given limited time
+  for (const r of await d.selectFrom('pending_revocations').select('clerk_invitation_id').orderBy('failed_at').limit(limit).execute()) {
+    try { await within(sender.revoke(r.clerk_invitation_id), timeoutMs); await d.deleteFrom('pending_revocations').where('clerk_invitation_id', '=', r.clerk_invitation_id).execute(); }
     catch { /* still unreachable: left for next time */ }
   }
   return Number((await d.selectFrom('pending_revocations').select(({ fn }) => fn.countAll().as('n')).executeTakeFirstOrThrow()).n);
@@ -125,12 +136,16 @@ export async function resendInvitation(
   return row.email;
 }
 
-export async function cancelInvitation(d: Kysely<Database>, member: Member, id: string, sender: InviteSender): Promise<void> {
+/**
+ * Cancelling is a local decision: it is saved, together with a note to withdraw the email, without waiting for the email service.
+ * The withdrawal is then tried once, briefly, and left on the list for a later retry if it does not go through.
+ */
+export async function cancelInvitation(d: Kysely<Database>, member: Member, id: string, sender: InviteSender, opts: { timeoutMs?: number } = {}): Promise<void> {
   assertCan(member, 'members');
-  await retryRevocations(d, sender);
   let name = '', invitationId: string | null = null;
   await withAction(d, member, { kind: 'access', summary: () => `Cancelled the invitation to ${name}` }, async (tx) => {
     await tx.updateTable('members').set((eb) => ({ status: 'cancelled', revision: eb('revision', '+', 1) })).where('id', '=', id).execute();
+    if (invitationId) await tx.insertInto('pending_revocations').values({ clerk_invitation_id: invitationId }).onConflict((oc) => oc.doNothing()).execute();
   }, {
     check: async (tx) => {
       const cur = await tx.selectFrom('members').select(['name', 'status', 'clerk_invitation_id']).where('id', '=', id).executeTakeFirst();
@@ -138,7 +153,9 @@ export async function cancelInvitation(d: Kysely<Database>, member: Member, id: 
       name = cur.name; invitationId = cur.clerk_invitation_id ?? null;
     },
   });
-  await revokeOrRemember(d, sender, invitationId);
+  if (!invitationId) return;
+  try { await within(sender.revoke(invitationId), opts.timeoutMs ?? REVOKE_MS); await d.deleteFrom('pending_revocations').where('clerk_invitation_id', '=', invitationId).execute(); }
+  catch { /* stays queued, and is retried later */ }
 }
 
 const NO_LONGER = 'They are no longer a member.';
@@ -154,16 +171,16 @@ async function assertNotLastOwner(tx: Tx, target: { role: Role; status: MemberSt
 
 export async function changeRole(d: Kysely<Database>, member: Member, id: string, role: Role): Promise<string> {
   assertCan(member, 'members');
-  let name = '', was: Role = role, waiting = false;
+  let name = '', was: Role = role;
   await withAction(d, member, { kind: 'access', summary: () => `Changed ${name} from ${was} to ${roleWord(role)}` }, async (tx) => {
     if (was === role) return;   // nothing changes, so nothing is recorded
-    await tx.updateTable('members').set((eb) => ({ role, ...(waiting ? { revision: eb('revision', '+', 1) } : {}) })).where('id', '=', id).execute();
+    await tx.updateTable('members').set((eb) => ({ role, revision: eb('revision', '+', 1) })).where('id', '=', id).execute();   // also for an active member: requests begun under the old grant are refused
   }, {
     check: async (tx) => {
       const cur = await tx.selectFrom('members').select(['name', 'role', 'status', 'clerk_user_id']).where('id', '=', id).executeTakeFirst();
       if (!cur || (cur.status !== 'invited' && cur.status !== 'active')) throw new AccessError(NO_LONGER);
       if (cur.role === 'owner' && role !== 'owner') await assertNotLastOwner(tx, cur);
-      name = cur.name; was = cur.role; waiting = cur.status === 'invited';
+      name = cur.name; was = cur.role;
     },
   });
   return name;
@@ -173,7 +190,7 @@ export async function removeMember(d: Kysely<Database>, member: Member, id: stri
   assertCan(member, 'members');
   let name = '';
   await withAction(d, member, { kind: 'access', summary: () => `Removed ${name}` }, async (tx) => {
-    await tx.updateTable('members').set({ status: 'removed', removed_at: new Date() }).where('id', '=', id).execute();
+    await tx.updateTable('members').set((eb) => ({ status: 'removed', removed_at: new Date(), revision: eb('revision', '+', 1) })).where('id', '=', id).execute();
   }, {
     check: async (tx) => {
       const cur = await tx.selectFrom('members').select(['name', 'role', 'status', 'clerk_user_id']).where('id', '=', id).executeTakeFirst();
@@ -219,7 +236,7 @@ export async function acceptInvitation(
   const row = await d.selectFrom('members').select(['id', 'name', 'role', 'email', 'status', 'expires_at']).where('id', '=', shown.id).executeTakeFirst();
   if (!row || row.status !== 'invited' || !row.email || !wanted.includes(row.email.toLowerCase())) throw new AccessError(NO_INVITATION);
   if (row.expires_at && row.expires_at <= readClock(now)) throw new AccessError(EXPIRED);
-  let joined = { name: row.name, role: row.role }, joinedAt = new Date();
+  let joined = { name: row.name, role: row.role, revision: 0 }, joinedAt = new Date();
   await withAction(d, { id: row.id, role: row.role }, { kind: 'access', summary: () => `${joined.name} joined as ${roleWord(joined.role)}` }, async (tx) => {
     await tx.updateTable('members').set((eb) => ({ status: 'active', clerk_user_id: userId, joined_at: joinedAt, revision: eb('revision', '+', 1) })).where('id', '=', row.id).execute();
   }, {
@@ -233,10 +250,10 @@ export async function acceptInvitation(
       if (cur.expires_at && cur.expires_at <= joinedAt) throw new AccessError(EXPIRED);
       const mine = await tx.selectFrom('members').select('id').where('clerk_user_id', '=', userId).where('status', '=', 'active').executeTakeFirst();
       if (mine) throw new AccessError('You are already a member of this family tree.');
-      joined = { name: cur.name, role: cur.role };
+      joined = { name: cur.name, role: cur.role, revision: (cur.revision ?? 0) + 1 };
     },
   });
-  return { id: row.id, name: joined.name, role: joined.role };
+  return { id: row.id, name: joined.name, role: joined.role, revision: joined.revision };
 }
 
 /**
@@ -272,7 +289,8 @@ export async function claimLocalOwner(
       .where('status', 'in', ['invited', 'active']).where('id', '<>', target.id).executeTakeFirst();
     if (clash) throw new AccessError(clash.status === 'active' ? `${email} is already a member.` : `${email} has already been invited. You can send the invitation again from the list.`);
 
-    const shown = how === 'relinked' ? target.name : name;
+    // A pending reset keeps the owner's name (same person, new address); only an unaccepted first claim may still correct it.
+    const shown = how === 'claimed' || (how === 'corrected' && !target.previous_clerk_user_id) ? name : target.name;
     const summary = how === 'claimed' ? `The first owner was set up: ${shown} (${email})`
       : how === 'corrected' ? `The owner invitation was changed to ${shown} (${email})`
       : `The owner's sign-in was reset for ${shown} (${email}). Previous account: ${target.clerk_user_id}`;

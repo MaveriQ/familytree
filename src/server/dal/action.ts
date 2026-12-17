@@ -25,16 +25,18 @@ export async function latestActionId(d: Kysely<Database> | Tx): Promise<number> 
 const lockTree = (tx: Tx) => sql`select 1 from tree_info where id = 1 for update`.execute(tx);
 
 /** The member is still active, with the role the request was made under. Read under the lock, so it can't change before the write. */
-async function assertActive(tx: Tx, member: Pick<Member, 'id' | 'role'>): Promise<void> {
-  const row = await tx.selectFrom('members').select(['role', 'status']).where('id', '=', member.id).executeTakeFirst();
+async function assertActive(tx: Tx, member: Pick<Member, 'id' | 'role' | 'revision'>): Promise<void> {
+  const row = await tx.selectFrom('members').select(['role', 'status', 'revision']).where('id', '=', member.id).executeTakeFirst();
   if (!row || row.status !== 'active' || row.role !== member.role) throw new Forbidden();
+  // The same row can be handed to a different account (recovery), and a role can be re-granted: the revision tells those apart.
+  if (member.revision !== undefined && (row.revision ?? 0) !== member.revision) throw new Forbidden();
 }
 
 /**
  * One transaction under the tree lock, for a write by this member that needs no history entry (a pending upload).
  * The member's role and status are read again after the lock is taken, so a removal or demotion that has committed is never missed.
  */
-export function withMemberLock<T>(d: Kysely<Database>, member: Pick<Member, 'id' | 'role'>, fn: (tx: Tx) => Promise<T>, opts: { joining?: true } = {}): Promise<T> {
+export function withMemberLock<T>(d: Kysely<Database>, member: Pick<Member, 'id' | 'role' | 'revision'>, fn: (tx: Tx) => Promise<T>, opts: { joining?: true } = {}): Promise<T> {
   return d.transaction().execute(async (tx) => {
     await lockTree(tx);
     if (!opts.joining) await assertActive(tx, member);
@@ -60,7 +62,7 @@ export async function recordAction<T>(tx: Tx, actorId: string, info: ActionInfo,
  * check the caller's view of the tree, run the caller's check, and only then create the action, so the check never sees its own action.
  */
 export async function withAction<T>(
-  d: Kysely<Database>, member: Pick<Member, 'id' | 'role'>, info: ActionInfo,
+  d: Kysely<Database>, member: Pick<Member, 'id' | 'role' | 'revision'>, info: ActionInfo,
   fn: (tx: Tx, actionId: number) => Promise<T>, guard: Guard = {},
 ): Promise<T> {
   return d.transaction().execute(async (tx) => {

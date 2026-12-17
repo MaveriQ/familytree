@@ -15,8 +15,12 @@ for n in "$SOURCE_DB" "$TARGET_DB"; do
 done
 [ "$SOURCE_DB" != "$TARGET_DB" ] || { echo "The copy must not be the original." >&2; exit 1; }
 
-psql_in() { docker compose exec -T db psql -U familytree -v ON_ERROR_STOP=1 -tA "$@"; }
-exists() { [ "$(psql_in -d postgres -c "select 1 from pg_database where datname = '$1'")" = "1" ]; }
+# One connection configuration for every step: the same BASE_URL creates, restores, checks, migrates and drops.
+ADMIN_URL="$BASE_URL/postgres"
+TARGET_URL="$BASE_URL/$TARGET_DB"
+SOURCE_URL="$BASE_URL/$SOURCE_DB"
+psql_in() { psql -v ON_ERROR_STOP=1 -tA "$@"; }
+exists() { [ "$(psql_in "$ADMIN_URL" -c "select 1 from pg_database where datname = '$1'")" = "1" ]; }
 
 # Nothing is created, changed or dropped until both of these pass.
 if exists "$TARGET_DB"; then echo "A database named \"$TARGET_DB\" already exists. Nothing was changed." >&2; exit 1; fi
@@ -25,25 +29,28 @@ if ! exists "$SOURCE_DB"; then echo "There is no database named \"$SOURCE_DB\" t
 WORK="$(mktemp -d)"
 CREATED=0
 cleanup() {
-  if [ "$CREATED" = 1 ]; then psql_in -d postgres -c "drop database if exists \"$TARGET_DB\" with (force)" >/dev/null || true; fi
+  if [ "$CREATED" = 1 ]; then psql_in "$ADMIN_URL" -c "drop database if exists \"$TARGET_DB\" with (force)" >/dev/null || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
-psql_in -d postgres -c "create database \"$TARGET_DB\"" >/dev/null
+psql_in "$ADMIN_URL" -c "create database \"$TARGET_DB\"" >/dev/null
 CREATED=1   # from here on, and only from here, this script may drop the copy
 
-TARGET_URL="$BASE_URL/$TARGET_DB"
-SOURCE_URL="$BASE_URL/$SOURCE_DB"
+# Prove that the address every later step uses leads to the database just created: a marker made for this run only.
+RUN="run-$$-$RANDOM-$(date +%s)"
+psql_in "$TARGET_URL" -c "create table rehearsal_marker (run text not null); insert into rehearsal_marker values ('$RUN')" >/dev/null
+npx tsx scripts/rehearsal-snapshot.ts marker "$TARGET_URL" "$RUN"
+if npx tsx scripts/rehearsal-snapshot.ts marker "$SOURCE_URL" "$RUN" 2>/dev/null; then echo "The original and the copy are the same database. Stopping." >&2; exit 1; fi
+
 snapshot() { npx tsx scripts/rehearsal-snapshot.ts snapshot "$1" > "$2"; }
 compare() { npx tsx scripts/rehearsal-snapshot.ts "$1" "$2" "$3"; }
 
-# Copy the original into the copy (the original is only read).
-docker compose exec -T db pg_dump -U familytree --no-owner "$SOURCE_DB" | psql_in -q -d "$TARGET_DB" >/dev/null
-[ "$(psql_in -d "$TARGET_DB" -c 'select current_database()')" = "$TARGET_DB" ] || { echo "The copy is not where it should be." >&2; exit 1; }
-
+# Copy the original into the copy (the original is only read), and check the copy matches before anything is migrated.
+pg_dump --no-owner "$SOURCE_URL" | psql_in -q "$TARGET_URL" >/dev/null
 snapshot "$SOURCE_URL" "$WORK/source-before.json"
 snapshot "$TARGET_URL" "$WORK/base.json"
+compare compare-source "$WORK/source-before.json" "$WORK/base.json"
 
 # Every command below is given the copy's address explicitly, so none can fall back to .env.local.
 DATABASE_URL="$TARGET_URL" npm run --silent db:migrate

@@ -17,7 +17,7 @@ test('the unclaimed local owner becomes a waiting owner invitation with no invit
   expect(await claim(d, 'Alex@Example.com')).toBe('claimed');
   expect(await memberRow(d, 'local-owner')).toMatchObject({ name: 'Alex Example', email: 'alex@example.com', role: 'owner', status: 'invited', invited_by: null, revision: 1 });
   expect(await pendingInvitationFor(d, ['alex@example.com'], NOW)).toMatchObject({ invitedBy: null, role: 'owner' });
-  expect(await join(d, 'user_alex', 'alex@example.com')).toEqual({ id: 'local-owner', name: 'Alex Example', role: 'owner' });
+  expect(await join(d, 'user_alex', 'alex@example.com')).toEqual({ id: 'local-owner', name: 'Alex Example', role: 'owner', revision: 2 });
 });
 test('the first claim moves local-owner from active to invited, and until it is accepted it is not an active owner', async () => {
   const d = await migratedEmptyDb();

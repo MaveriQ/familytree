@@ -88,11 +88,26 @@ export function compareSource(before: Snapshot, after: Snapshot): string[] {
   return failed;
 }
 
+/**
+ * True only if this exact address leads to the database holding this run's marker. The rehearsal checks it through the same
+ * address it then migrates, so it can never verify one database and write to another.
+ */
+export async function verifyMarker(url: string, run: string): Promise<boolean> {
+  const c = new Client({ connectionString: url });
+  try {
+    await c.connect();
+    const r = await c.query('select run from rehearsal_marker');
+    return r.rowCount === 1 && r.rows[0].run === run;
+  } catch { return false; }
+  finally { await c.end().catch(() => undefined); }
+}
+
 const read = (f: string): Snapshot => JSON.parse(readFileSync(f, 'utf8'));
 const COMPARE = { 'compare-upgrade': compareUpgrade, 'compare-claim': compareClaim, 'compare-source': compareSource } as const;
 
 async function main(args: string[]): Promise<number> {
   const [cmd, a, b] = args;
+  if (cmd === 'marker' && a && b) { const ok = await verifyMarker(a, b); if (!ok) console.error('This address does not lead to the database that was created for this run.'); return ok ? 0 : 1; }
   if (cmd === 'snapshot' && a) { console.log(JSON.stringify(await takeSnapshot(a))); return 0; }
   if (cmd in COMPARE && a && b) {
     const failed = COMPARE[cmd as keyof typeof COMPARE](read(a), read(b));
@@ -100,7 +115,7 @@ async function main(args: string[]): Promise<number> {
     console.log(`${cmd}: ok`);
     return 0;
   }
-  console.error('Usage: rehearsal-snapshot.ts snapshot <url> | compare-upgrade|compare-claim|compare-source <before.json> <after.json>');
+  console.error('Usage: rehearsal-snapshot.ts marker <url> <run> | snapshot <url> | compare-upgrade|compare-claim|compare-source <before.json> <after.json>');
   return 2;
 }
 if (process.argv[1]?.endsWith('rehearsal-snapshot.ts')) main(process.argv.slice(2)).then((code) => process.exit(code), (e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

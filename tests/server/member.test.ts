@@ -21,7 +21,7 @@ test('signed in with no membership: a stranger, refused', async () => {
 });
 test('a member gets the role held in the database', async () => {
   signInAs('test-viewer');
-  expect(await currentMember(d)).toEqual({ id: 'local-viewer', name: 'Local viewer', role: 'viewer' });
+  expect(await currentMember(d)).toEqual({ id: 'local-viewer', name: 'Local viewer', role: 'viewer', revision: 0 });
 });
 test('a role change shows on the very next call', async () => {
   const sam = await addMember(d, { role: 'editor', userId: 'test-sam' });

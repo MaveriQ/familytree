@@ -12,7 +12,7 @@ export default async function Page() {
       {async ({ can }) => {
         if (!can.includes('members')) return <p>Only the owner can manage members.</p>;
         const rows = await asMember(async (d, m) => {
-          try { await retryRevocations(d, await inviteSender()); } catch { /* the email service can't be reached just now: the list still shows */ }
+          try { await retryRevocations(d, await inviteSender(), { limit: 3, timeoutMs: 1000 }); } catch { /* the email service can't be reached just now: the list still shows */ }
           return listMembers(d, m);
         });
         return <MembersPanel rows={rows} />;

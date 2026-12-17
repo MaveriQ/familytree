@@ -25,9 +25,9 @@ export async function databaseName(d: Kysely<Database>): Promise<string> {
 export async function whoIsVisiting(d: Kysely<Database> = db()): Promise<Visitor> {
   const who = await currentIdentity(() => databaseName(d));
   if (!who) return { kind: 'signed-out' };
-  const m = await d.selectFrom('members').select(['id', 'name', 'role'])
+  const m = await d.selectFrom('members').select(['id', 'name', 'role', 'revision'])
     .where('clerk_user_id', '=', who.userId).where('status', '=', 'active').executeTakeFirst();
-  return m ? { kind: 'member', member: { id: m.id, name: m.name, role: m.role as Role } } : { kind: 'stranger', userId: who.userId };
+  return m ? { kind: 'member', member: { id: m.id, name: m.name, role: m.role as Role, revision: m.revision ?? 0 } } : { kind: 'stranger', userId: who.userId };
 }
 
 /** The acting member, or a refusal: `NotSignedIn` for nobody, `NotAMember` for a stranger. */

@@ -15,7 +15,7 @@ const join = (userId: string, emails: string[], when: Date, rev = 0) => acceptIn
 
 test('the invited address joins with the role it was given, recorded under their own name', async () => {
   expect(await pendingInvitationFor(d, ['sam@example.com'], at(1))).toEqual({ id, revision: 0, name: 'Sam Example', role: 'editor', invitedBy: 'Local owner', expired: false });
-  expect(await join('test-sam', ['sam@example.com'], at(1))).toEqual({ id, name: 'Sam Example', role: 'editor' });
+  expect(await join('test-sam', ['sam@example.com'], at(1))).toEqual({ id, name: 'Sam Example', role: 'editor', revision: 1 });
   expect(await memberRow(d, id)).toMatchObject({ status: 'active', clerk_user_id: 'test-sam', joined_at: at(1) });
   const h = (await listHistory(d, owner))[0];
   expect([h.summary, h.memberName]).toEqual(['Sam Example joined as editor', 'Sam Example']);

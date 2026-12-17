@@ -2,7 +2,8 @@ import type { Tree } from '@/domain/types';
 
 export type Role = 'owner' | 'editor' | 'viewer';
 export const isRole = (x: unknown): x is Role => x === 'owner' || x === 'editor' || x === 'viewer';
-export interface Member { id: string; name: string; role: Role }
+/** `revision` is the membership revision the request began under (server-only). When present, a write is refused if it has moved on since. */
+export interface Member { id: string; name: string; role: Role; revision?: number }
 /** How a role reads in a sentence. */
 export const roleWord = (r: Role): string => (r === 'owner' ? 'owner' : r === 'editor' ? 'editor' : 'view-only member');
 export const roleWithArticle = (r: Role): string => (r === 'viewer' ? 'a view-only member' : `${r === 'owner' || r === 'editor' ? 'an' : 'a'} ${r}`);
