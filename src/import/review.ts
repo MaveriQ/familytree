@@ -268,7 +268,10 @@ export function idAllocator(existing: StoredTree, incoming: StoredTree): IdAlloc
   };
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** The same content whatever order an object's keys come in (PostgreSQL's JSONB reorders them); lists keep their order. */
+const canon = (v: unknown): string =>
+  JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
+const same = (a: unknown, b: unknown) => canon(a) === canon(b);
 const union = (x: Node[], y: Node[]) => [...x, ...y.filter((n) => !x.some((m) => same(m, n)))];
 /** Adds what the file knows to a parent link. A stated relationship is only ever changed by choosing Replace. */
 function mergeChild(cur: ChildLink, inc: ChildLink): ChildLink {
@@ -353,8 +356,8 @@ export function applyImport(existing: StoredTree, incoming: StoredTree, d: Decis
         }
       } else if (a.merge && a.replaceIndex !== undefined) {
         const cur = owner.units[a.replaceIndex].node;                       // keep the tree's own spelling, add the parts it lacked
-        const have = new Set(cur.children.map((c) => JSON.stringify(c)));
-        cur.children.push(...u.node.children.filter((c) => !have.has(JSON.stringify(c))));
+        const have = new Set(cur.children.map(canon));
+        cur.children.push(...u.node.children.filter((c) => !have.has(canon(c))));
       } else if (a.replaceIndex !== undefined && (choice === 'add' || choice === 'replace') && !replaced.has(slot!)) {
         owner.units[a.replaceIndex] = u;
         replaced.add(slot!);                                                // a second answer for the same place is added beside it, never over it

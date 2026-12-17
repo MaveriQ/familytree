@@ -23,6 +23,7 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
   const answer = (incomingId: string, value: string) => {
     const next = { ...matches, [incomingId]: value };
     setMatches(next);
+    setChoices({});                                  // a changed match starts the answers again: nothing given for someone else is remembered
     const mine = ++latest.current;
     start(async () => {
       const r = await reviewWith(id, next);
