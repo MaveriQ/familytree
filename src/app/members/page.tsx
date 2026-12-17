@@ -1,0 +1,22 @@
+import { connection } from 'next/server';
+import { inviteSender } from '@/server/auth/invite-sender';
+import { listMembers, retryRevocations } from '@/server/dal/members';
+import { asMember } from '@/server/dal/session';
+import MembersPanel from '@/ui/MembersPanel';
+import Shell from '@/ui/Shell';
+
+export default async function Page() {
+  await connection();
+  return (
+    <Shell current="members" title="Members">
+      {async ({ can }) => {
+        if (!can.includes('members')) return <p>Only the owner can manage members.</p>;
+        const rows = await asMember(async (d, m) => {
+          try { await retryRevocations(d, await inviteSender()); } catch { /* the email service can't be reached just now: the list still shows */ }
+          return listMembers(d, m);
+        });
+        return <MembersPanel rows={rows} />;
+      }}
+    </Shell>
+  );
+}

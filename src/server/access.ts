@@ -1,6 +1,7 @@
 import type { Tree } from '@/domain/types';
 
 export type Role = 'owner' | 'editor' | 'viewer';
+export const isRole = (x: unknown): x is Role => x === 'owner' || x === 'editor' || x === 'viewer';
 export interface Member { id: string; name: string; role: Role }
 /** How a role reads in a sentence. */
 export const roleWord = (r: Role): string => (r === 'owner' ? 'owner' : r === 'editor' ? 'editor' : 'view-only member');

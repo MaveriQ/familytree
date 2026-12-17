@@ -6,6 +6,7 @@ const LINKS: { href: string; label: string; key: string; needs?: Action }[] = [
   { href: '/export', label: 'Export', key: 'export', needs: 'export-without-living' },
   { href: '/living', label: 'Living people', key: 'living', needs: 'edit' },
   { href: '/history', label: 'History', key: 'history', needs: 'history' },
+  { href: '/members', label: 'Members', key: 'members', needs: 'members' },
 ];
 
 /** Shows only what this member may open. Each page checks again where the work is done. */

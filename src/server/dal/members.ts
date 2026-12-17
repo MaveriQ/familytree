@@ -94,7 +94,7 @@ export async function inviteMember(d: Kysely<Database>, member: Member, invite: 
 
 export async function resendInvitation(
   d: Kysely<Database>, member: Member, id: string, sender: InviteSender, now = new Date(), afterRead?: () => Promise<void>,
-): Promise<void> {
+): Promise<string> {
   assertCan(member, 'members');
   await retryRevocations(d, sender);
   const row = await d.selectFrom('members').select(['name', 'email', 'status', 'revision']).where('id', '=', id).executeTakeFirst();
@@ -121,6 +121,7 @@ export async function resendInvitation(
     throw e;
   }
   await revokeOrRemember(d, sender, old);
+  return row.email;
 }
 
 export async function cancelInvitation(d: Kysely<Database>, member: Member, id: string, sender: InviteSender): Promise<void> {
@@ -150,7 +151,7 @@ async function assertNotLastOwner(tx: Tx, target: { role: Role; status: MemberSt
   if (Number(n.n) <= 1) throw new AccessError(LAST_OWNER);
 }
 
-export async function changeRole(d: Kysely<Database>, member: Member, id: string, role: Role): Promise<void> {
+export async function changeRole(d: Kysely<Database>, member: Member, id: string, role: Role): Promise<string> {
   assertCan(member, 'members');
   let name = '', was: Role = role, waiting = false;
   await withAction(d, member, { kind: 'access', summary: () => `Changed ${name} from ${was} to ${roleWord(role)}` }, async (tx) => {
@@ -164,9 +165,10 @@ export async function changeRole(d: Kysely<Database>, member: Member, id: string
       name = cur.name; was = cur.role; waiting = cur.status === 'invited';
     },
   });
+  return name;
 }
 
-export async function removeMember(d: Kysely<Database>, member: Member, id: string): Promise<void> {
+export async function removeMember(d: Kysely<Database>, member: Member, id: string): Promise<string> {
   assertCan(member, 'members');
   let name = '';
   await withAction(d, member, { kind: 'access', summary: () => `Removed ${name}` }, async (tx) => {
@@ -179,6 +181,7 @@ export async function removeMember(d: Kysely<Database>, member: Member, id: stri
       name = cur.name;
     },
   });
+  return name;
 }
 
 export interface Waiting { id: string; revision: number; name: string; role: Role; invitedBy: string | null; expired: boolean }

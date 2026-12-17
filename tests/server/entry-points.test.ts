@@ -22,6 +22,13 @@ export const ENTRY_POINTS: Record<string, Record<string, Call>> = {
     discardImport: async () => (await import('@/app/import/actions')).discardImport(1),
   },
   'accept/actions.ts': { acceptMyInvitation: async () => (await import('@/app/accept/actions')).acceptMyInvitation('x', 0) },
+  'members/actions.ts': {
+    invite: async () => (await import('@/app/members/actions')).invite('Pat Example', 'pat@example.com', 'editor'),
+    sendAgain: async () => (await import('@/app/members/actions')).sendAgain('local-editor'),
+    cancelInvite: async () => (await import('@/app/members/actions')).cancelInvite('local-editor'),
+    setRole: async () => (await import('@/app/members/actions')).setRole('local-editor', 'viewer'),
+    remove: async () => (await import('@/app/members/actions')).remove('local-editor'),
+  },
   'living/actions.ts': { markSelectedDeceased: async () => (await import('@/app/living/actions')).markSelectedDeceased(['I1'], 0) },
 };
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = path.join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });
