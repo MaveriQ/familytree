@@ -6,7 +6,10 @@ import type { Database } from './schema';
 pg.types.setTypeParser(20, (v) => Number(v));
 
 export function makeDb(url: string): Kysely<Database> {
-  return new Kysely<Database>({ dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: url, max: 10 }) }) });
+  const pool = new pg.Pool({ connectionString: url, max: 10 });
+  // An idle connection the server closes (a restart, or a database dropped under it) must not crash the process.
+  pool.on('error', (e) => { if ((e as { code?: string }).code !== '57P01') console.error('database connection error:', e.message); });
+  return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
 }
 
 const g = globalThis as unknown as { __familytreeDb?: Kysely<Database> };
