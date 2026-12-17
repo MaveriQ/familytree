@@ -17,6 +17,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}`,
     timeout: 240_000,
     reuseExistingServer: false,
-    env: { FAMILY_FILE: 'tests/fixtures/sample.ged', FAMILY_START: 'I7' },
+    env: { FAMILY_FILE: 'tests/fixtures/sample.ged', FAMILY_START: 'I7', NEXT_DIST_DIR: '.next-e2e' },
   },
 });

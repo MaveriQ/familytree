@@ -80,6 +80,16 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
   const [wholeFailed, setWholeFailed] = useState(false);
   const [whole, setWhole] = useState<{ tree: Tree; layout: Layout } | null>(null);
 
+  const barRef = useRef<HTMLElement>(null);
+  useEffect(() => { // the open panel on a phone must leave room for the header and a usable canvas
+    const el = barRef.current;
+    if (!el) return;
+    const set = () => document.documentElement.style.setProperty('--bar-h', `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => { panelRef.current?.scrollTo({ top: 0 }); }, [selected]); // a new person starts at the top
   useEffect(() => { if (explain) panelRef.current?.querySelector('.explain')?.scrollIntoView({ block: 'nearest' }); }, [explain]);
@@ -107,7 +117,7 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
 
   return (
     <div className="app">
-      <header className="bar">
+      <header className="bar" ref={barRef}>
         <h1>Family tree</h1>
         <div className="seg" role="group" aria-label="View">
           <button type="button" aria-pressed={mode === 'around'} onClick={() => setMode('around')}>Around a person</button>

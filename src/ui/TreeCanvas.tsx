@@ -85,12 +85,13 @@ function Viewport({ layout, selected, viewKey }: { layout: Layout; selected: str
 
   // Keep the selected person on screen when the selection or the canvas size changes:
   // keep the zoom, and pan only as far as needed.
+  const toolsRef = useRef<HTMLDivElement>(null);
   const lastKey = useRef<string | null>(null);
   useEffect(() => {
     if (!ready) return;
     if (lastKey.current !== viewKey) { lastKey.current = viewKey; return; } // the view was just placed
     const v = getViewport();
-    const margin = 24;
+    const margin = 24, clearance = 8;
     const left = me.x * v.zoom + v.x - (BOX.w / 2) * v.zoom;
     const right = left + BOX.w * v.zoom;
     const top = me.y * v.zoom + v.y - (BOX.h / 2) * v.zoom;
@@ -98,6 +99,18 @@ function Viewport({ layout, selected, viewKey }: { layout: Layout; selected: str
     let dx = 0, dy = 0;
     if (left < margin) dx = margin - left; else if (right > width - margin) dx = width - margin - right;
     if (top < margin) dy = margin - top; else if (bottom > height - margin) dy = height - margin - bottom;
+    // The zoom buttons sit on top of the canvas: never leave the selected box underneath them.
+    const tools = toolsRef.current, host = tools?.parentElement;
+    if (tools && host) {
+      const t = tools.getBoundingClientRect(), h = host.getBoundingClientRect();
+      const ob = { l: t.left - h.left - clearance, r: t.right - h.left + clearance, t: t.top - h.top - clearance, b: t.bottom - h.top + clearance };
+      const l2 = left + dx, r2 = right + dx, t2 = top + dy, b2 = bottom + dy;
+      if (l2 < ob.r && ob.l < r2 && t2 < ob.b && ob.t < b2) {
+        const up = b2 - ob.t;                         // move up until the box clears the buttons
+        if (t2 - up >= margin) dy -= up;
+        else dx += ob.r - l2;                         // no room above: move right of them
+      }
+    }
     if (dx || dy) void setViewport({ zoom: v.zoom, x: v.x + dx, y: v.y + dy }, { duration: 150 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, width, height]);
@@ -108,7 +121,7 @@ function Viewport({ layout, selected, viewKey }: { layout: Layout; selected: str
   };
 
   return (
-    <div className="canvas-tools">
+    <div className="canvas-tools" ref={toolsRef}>
       <button type="button" onClick={() => void zoomIn()}>Zoom in</button>
       <button type="button" onClick={() => void zoomOut()}>Zoom out</button>
       <button type="button" onClick={fitAll}>Fit</button>

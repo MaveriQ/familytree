@@ -20,9 +20,9 @@ button { font: inherit; color: inherit; }
 .problems li { margin-bottom: 6px; }
 
 .main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.canvas { flex: 1; min-height: 0; min-width: 0; position: relative; }
+.canvas { flex: 1; min-height: min(180px, 45dvh); min-width: 0; position: relative; }
 .panel { background: #fff; border-top: 1px solid #d4ddd5; padding: 10px 16px; overflow-y: auto; flex-shrink: 0; max-height: 112px; }
-.panel.open { max-height: 68dvh; }
+.panel.open { max-height: min(68dvh, calc(100dvh - var(--bar-h, 56px) - min(180px, 45dvh))); }
 @media (min-width: 768px) {
   .main { flex-direction: row; }
   .panel { width: 300px; max-height: none; border-top: 0; border-left: 1px solid #d4ddd5; padding: 16px; }

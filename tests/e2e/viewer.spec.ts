@@ -136,3 +136,41 @@ test('no denial for someone with no calculated relationship', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Tariq Aziz' })).toBeVisible();
   await expect(panel).not.toContainText('Not related by blood or marriage');
 });
+
+const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const settled = async (page: Page) => expect.poll(async () => {
+  const tools = (await page.locator('.canvas-tools').boundingBox())!;
+  const sel = (await page.locator('[data-person].selected').boundingBox())!;
+  const clear = { x: tools.x - 8, y: tools.y - 8, width: tools.width + 16, height: tools.height + 16 };
+  return (await selectedInView(page)) && !overlaps(clear, sel);
+}).toBe(true);
+test('the zoom controls never cover the selected person', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'married · first cousins' }).click();
+  await expect(page.getByTestId('panel').getByText('are sisters')).toBeVisible();
+  await settled(page);
+});
+test('a small landscape phone keeps a usable canvas with the panel open', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.goto('/');
+  await page.getByTestId('panel').getByRole('heading', { name: 'Adam Aziz' }).click(); // opens the panel
+  const canvas = (await page.getByTestId('tree').boundingBox())!;
+  expect(canvas.height).toBeGreaterThanOrEqual(168); // 45dvh of 375
+  await settled(page);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(375);
+});
+test('open the explanation, rotate, rotate back, Fit then Selected person', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'married · first cousins' }).click();
+  await settled(page);
+  await page.setViewportSize({ width: 667, height: 375 }); await settled(page);
+  await page.setViewportSize({ width: 390, height: 844 }); await settled(page);
+  await page.getByRole('button', { name: 'Fit' }).click();
+  await page.getByRole('button', { name: 'Selected person' }).click(); await settled(page);
+  const panel = page.getByTestId('panel');
+  await panel.evaluate(el => { el.scrollTop = 200; });
+  expect(await panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+});
