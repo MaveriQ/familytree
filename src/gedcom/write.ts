@@ -4,13 +4,16 @@ import type { Dialect, Node, StoredTree } from './node';
 export type { ConversionNote } from './convert';
 const POINTER = /^@[^@\s]+@$/;
 
-function valueOf(n: Node, version: Dialect): string | undefined {
-  if (n.ref !== undefined) return `@${n.ref}@`;
+/** The text of a value, not yet escaped, and whether it is a pointer (which is written as it is). */
+function valueOf(n: Node): { text: string; plain: boolean } | undefined {
+  if (n.ref !== undefined) return { text: `@${n.ref}@`, plain: true };
   const v = n.value;
   if (v === undefined || v === '') return undefined;
-  if (n.dangling || POINTER.test(v)) return v;
-  return version === '7.0' ? (v.startsWith('@') ? `@${v}` : v) : v.replace(/@#D[^@]*@|@/g, (m) => (m.length > 1 ? m : '@@'));
+  return { text: v, plain: !!n.dangling || POINTER.test(v) };
 }
+/** Each line of a value is escaped on its own, the way the reader undoes it. */
+const escapeLine = (p: string, version: Dialect) =>
+  version === '7.0' ? (p.startsWith('@') ? `@${p}` : p) : p.replace(/@#D[^@]*@|@/g, (m) => (m.length > 1 ? m : '@@'));
 
 /** Pieces of `text` no longer than `first` and then `rest` characters, never split at a space or an @. */
 function chunks(text: string, first: number, rest: number): string[] {
@@ -29,10 +32,10 @@ function chunks(text: string, first: number, rest: number): string[] {
 
 function emit(n: Node, level: number, version: Dialect, out: string[], xref?: string): void {
   const prefix = `${level} ${xref ? `@${xref}@ ` : ''}${n.tag}`;
-  const text = valueOf(n, version);
-  if (text === undefined) out.push(prefix);
+  const v = valueOf(n);
+  if (v === undefined) out.push(prefix);
   else {
-    const parts = text.split('\n');
+    const parts = v.text.split('\n').map((p) => (v.plain ? p : escapeLine(p, version)));
     const lineFor = (p: string, head: string) => (version === '5.5.1' ? chunks(p, 255 - head.length - 1, 255 - `${level + 1} CONC `.length) : [p]);
     const first = lineFor(parts[0], prefix);
     out.push(first[0] === '' ? prefix : `${prefix} ${first[0]}`);

@@ -129,6 +129,12 @@ describe.skipIf(!present)('importing the second real file into the combined one'
     const stored = await loadStored(d);
     const t = storedToTree(stored);
     expect({ people: t.people.size, families: t.families.size, birthDates: birthDates(stored) }).toEqual(imp.after);
+    // Counts alone missed a loss of name parts: every part the file gave (given name, surname prefix ...) must be in the tree.
+    type N = { tag: string; value?: string; children: N[] };
+    const parts = (s: typeof stored, tag: string) => new Set(s.people.flatMap((p) => p.units.filter((u) => u.node.tag === 'NAME').flatMap((u) => (u.node.children as N[]).filter((c) => c.tag === tag).map((c) => c.value))));
+    const source = storedOf(imp.second);
+    for (const tag of ['GIVN', 'SURN', 'SPFX', 'NICK', 'NPFX', 'NSFX']) for (const v of parts(source, tag)) expect(parts(stored, tag).has(v)).toBe(true);
+    expect(parts(source, 'GIVN').size).toBeGreaterThan(0);
     const again = await uploadImport(d, owner, imp.second, fileOf(imp.second));
     expect((await reviewImport(d, owner, again, {})).review.nothingNew).toBe(true);
   });

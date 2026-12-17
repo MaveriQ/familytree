@@ -103,3 +103,9 @@ test('the whole import can be reversed from history', async () => {
   await reverseAction(d, action);
   expect(await dump(d)).toEqual(before);
 });
+test('only the member who uploaded a file can review it', async () => {
+  const d = await seeded('sample.ged');
+  const id = await uploadImport(d, editor, 'second.ged', file('second.ged'));
+  await expect(reviewImport(d, owner, id, {})).rejects.toBeInstanceOf(Forbidden);
+  await expect(reviewImport(d, editor, id, {})).resolves.toBeDefined();
+});

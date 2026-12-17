@@ -13,7 +13,7 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
   const [review, setReview] = useState(initial);
   const [based, setBased] = useState(initialBased);
   const [matches, setMatches] = useState<Record<string, string>>({});
-  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [choices, setChoices] = useState<Record<string, { choice: Choice; target: string }>>({});
   const [married, setMarried] = useState<Set<string>>(new Set());
   const [changing, setChanging] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(notice);
@@ -30,7 +30,8 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
       if ('error' in r) setError(r.error); else { setReview(r.review); setBased(r.based); setError(null); }
     });
   };
-  const choiceOf = (d: Detail) => choices[d.key] ?? d.suggested;
+  // An answer belongs to the person it was given about: if the match changes, it no longer counts and must be given again.
+  const choiceOf = (d: Detail): Choice | null => { const c = choices[d.key]; return c && c.target === d.target ? c.choice : d.suggested; };
   const unanswered = review.questions.some((q) => (matches[q.incomingId] ?? q.answer) === null);
   const undecided = review.details.some((d) => choiceOf(d) === null);
   const clash = review.problems.some((p) => /matched to/.test(p.message));
@@ -46,19 +47,15 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
     if (r?.error) setError(r.error);
   });
 
-  if (review.nothingNew) {
-    return (
-      <div>
-        <p role="status"><strong>Nothing in this file is new.</strong></p>
-        <p>{review.ignoredChangeDates > 0 && `${review.ignoredChangeDates} change dates from the other program were left out. `}Everyone and everything in {fileName} is already in the tree.</p>
-        <button type="button" className="primary" onClick={() => start(() => discardImport(id))}>Done</button>
-      </div>
-    );
-  }
-
   return (
     <div className="review">
       {error && <p role="alert" className="error" dir="auto">{error}</p>}
+      {review.nothingNew && (
+        <div role="status">
+          <p><strong>Nothing in this file is new.</strong></p>
+          <p>{review.ignoredChangeDates > 0 && `${review.ignoredChangeDates} change dates from the other program were left out. `}Everyone and everything in {fileName} is already in the tree. If two of the people below are really different, change the match.</p>
+        </div>
+      )}
 
       {(review.questions.length > 0 || review.autoMatches.length > 0) && (
         <section>
@@ -80,7 +77,7 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
             </fieldset>
           ))}
           {review.autoMatches.length > 0 && (
-            <details>
+            <details open={review.nothingNew}>
               <summary>Matched by name ({review.autoMatches.length})</summary>
               <ul className="plain">
                 {review.autoMatches.map((m) => (
@@ -117,7 +114,7 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
                   <td>
                     {d.choices.map((c) => (
                       <label key={c} className="choice">
-                        <input type="radio" name={`d-${d.key}`} checked={choiceOf(d) === c} onChange={() => setChoices((s) => ({ ...s, [d.key]: c }))} />
+                        <input type="radio" name={`d-${d.key}`} checked={choiceOf(d) === c} onChange={() => setChoices((s) => ({ ...s, [d.key]: { choice: c, target: d.target } }))} />
                         {WORDS[c]}
                       </label>
                     ))}
@@ -171,8 +168,8 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
       )}
 
       <p className="actions">
-        <button type="button" className="primary" disabled={!ready} onClick={apply}>Apply import</button>{' '}
-        <button type="button" className="link" disabled={pending} onClick={() => start(() => discardImport(id))}>Discard</button>
+        {!review.nothingNew && <button type="button" className="primary" disabled={!ready} onClick={apply}>Apply import</button>}{' '}
+        <button type="button" className="link" disabled={pending} onClick={() => start(() => discardImport(id))}>{review.nothingNew ? 'Done' : 'Discard'}</button>
       </p>
     </div>
   );

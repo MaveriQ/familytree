@@ -54,7 +54,8 @@ export function storedFor(a: Access, s: StoredTree, living: 'include' | 'leave-o
     if (v === 'full' && living === 'leave-out' && tree.people.get(id)?.living !== 'deceased') return 'basic';
     return v;
   };
-  if (s.people.every((p) => level(p.id) === 'full')) return s;   // nothing to hide
+  // Nothing to hide only when everything was asked for and the member is no viewer (a tree with no people still has records).
+  if (living === 'include' && a.member.role !== 'viewer' && s.people.every((p) => level(p.id) === 'full')) return s;
 
   const viewerMode = a.member.role === 'viewer';
   const personIds = new Set(s.people.map((p) => p.id));

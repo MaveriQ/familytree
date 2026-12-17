@@ -9,7 +9,7 @@ import type { Problem } from '@/gedcom/node';
 import { applyImport, buildReview, idAllocator, type Decisions, type Review } from '@/import/review';
 import type { Member } from '../access';
 import { latestActionId, readSnapshot, StaleError, withAction } from './action';
-import { assertCan, loadStored, saveStored } from './tree';
+import { assertCan, Forbidden, loadStored, saveStored } from './tree';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
@@ -53,6 +53,7 @@ export async function reviewImport(d: Kysely<Database>, member: Member, id: numb
   Promise<{ review: Review; based: number; fileName: string }> {
   assertCan(member, 'import');
   const row = await pending(d, id);
+  if (row.member_id !== member.id) throw new Forbidden();
   if (row.status !== 'pending') throw new ImportError('This file was already imported.');
   const { stored: incoming, problems } = readFile(row.bytes);
   const { existing, based } = await readSnapshot(d, async (tx) => ({ existing: await loadStored(tx), based: await latestActionId(tx) }));
@@ -84,7 +85,7 @@ export async function applyPendingImport(d: Kysely<Database>, member: Member, id
     }, {
       basedOn: based,
       check: async (tx) => {
-        const r = await tx.selectFrom('imports').select(['status', 'member_id']).where('id', '=', id).executeTakeFirst();
+        const r = await tx.selectFrom('imports').select(['status', 'member_id']).where('id', '=', id).forUpdate().executeTakeFirst();   // locked, so cancelling cannot slip in after the check
         if (!r || r.status !== 'pending' || r.member_id !== member.id) throw new AlreadyApplied();
       },
     });

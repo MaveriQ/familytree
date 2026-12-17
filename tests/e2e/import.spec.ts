@@ -20,6 +20,15 @@ test('import the second file: four questions, review, apply, and a second import
   await expect(page.getByText('Nothing in this file is new.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply import' })).toHaveCount(0);
 });
+test('when nothing is new, a wrong automatic match can still be changed to a new person', async ({ page }) => {
+  await page.goto('/import');
+  await page.getByLabel('Choose a family file (.ged)').setInputFiles('tests/fixtures/sample.ged');
+  await expect(page.getByText('Nothing in this file is new.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Apply import' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Change' }).first().click();
+  await page.getByRole('radio', { name: 'A new person' }).first().check();
+  await expect(page.getByRole('button', { name: 'Apply import' })).toBeVisible();
+});
 test('a file that is not a family file says why', async ({ page }) => {
   await page.goto('/import');
   await page.getByLabel('Choose a family file (.ged)').setInputFiles({ name: 'x.ged', mimeType: 'text/plain', buffer: Buffer.from('hello') });
