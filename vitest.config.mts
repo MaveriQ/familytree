@@ -12,5 +12,6 @@ export default defineConfig({
     fileParallelism: true,
     testTimeout: 20000,
     hookTimeout: 60000,
+    env: { DB_POOL_MAX: '3' },   // many throwaway databases are open at once; keep under PostgreSQL's connection limit
   },
 });

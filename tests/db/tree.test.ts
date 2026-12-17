@@ -49,7 +49,7 @@ test('viewers read the redacted tree; editors read everything', async () => {
 });
 test('a member whose role changes is treated by the new role on the next request', async () => {
   const d = await seeded('rich-70.ged');
-  await d.updateTable('members').set({ role: 'viewer' }).where('id', '=', 'local-editor').execute();
+  await withAction(d, owner, { kind: 'access', summary: 'demote' }, (tx) => tx.updateTable('members').set({ role: 'viewer' }).where('id', '=', 'local-editor').execute());
   process.env.FAMILY_ACT_AS = 'editor';
   try { expect((await currentMember(d)).role).toBe('viewer'); } finally { delete process.env.FAMILY_ACT_AS; }
 });
