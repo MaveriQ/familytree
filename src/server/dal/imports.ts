@@ -1,0 +1,109 @@
+import { createHash } from 'node:crypto';
+import type { Kysely } from 'kysely';
+import type { Database } from '@/db/schema';
+import { CharsetError, decodeGedcom } from '@/gedcom/charset';
+import type { StoredTree } from '@/gedcom/node';
+import { GedcomError, parseGedcom } from '@/gedcom/parse';
+import { toStored } from '@/gedcom/store';
+import type { Problem } from '@/gedcom/node';
+import { applyImport, buildReview, idAllocator, type Decisions, type Review } from '@/import/review';
+import type { Member } from '../access';
+import { latestActionId, readSnapshot, StaleError, withAction } from './action';
+import { assertCan, loadStored, saveStored } from './tree';
+
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+/** The file could not be read as a family file. `line` says where, when it is a line. */
+export class ImportError extends Error {
+  constructor(message: string, public line?: number) { super(message); this.name = 'ImportError'; }
+}
+class AlreadyApplied extends Error {}
+
+function readFile(bytes: Uint8Array): { stored: StoredTree; problems: Problem[]; version: '5.5.1' | '7.0' } {
+  if (bytes.length > MAX_UPLOAD_BYTES) throw new ImportError('This file is too big (the limit is 50 MB).');
+  try {
+    const file = parseGedcom(decodeGedcom(bytes));
+    const { stored, problems } = toStored(file);
+    return { stored, problems, version: file.version.startsWith('7') ? '7.0' : '5.5.1' };
+  } catch (e) {
+    if (e instanceof GedcomError) throw new ImportError(e.message, e.line);
+    if (e instanceof CharsetError) throw new ImportError(e.message);
+    throw e;
+  }
+}
+
+/** Keeps the file as it came, and checks it can be read. Nothing is stored for a file that can't. */
+export async function uploadImport(d: Kysely<Database>, member: Member, fileName: string, bytes: Uint8Array): Promise<number> {
+  assertCan(member, 'import');
+  const { version } = readFile(bytes);
+  const row = await d.insertInto('imports').values({
+    member_id: member.id, file_name: fileName, bytes: Buffer.from(bytes), sha256: createHash('sha256').update(bytes).digest('hex'),
+    version, status: 'pending', based_on: await latestActionId(d), action_id: null,
+  }).returning('id').executeTakeFirstOrThrow();
+  return row.id;
+}
+
+async function pending(d: Kysely<Database>, id: number) {
+  const row = await d.selectFrom('imports').selectAll().where('id', '=', id).executeTakeFirst();
+  if (!row) throw new ImportError('That import is no longer there.');
+  return row;
+}
+
+export async function reviewImport(d: Kysely<Database>, member: Member, id: number, matches: Record<string, string> = {}):
+  Promise<{ review: Review; based: number; fileName: string }> {
+  assertCan(member, 'import');
+  const row = await pending(d, id);
+  if (row.status !== 'pending') throw new ImportError('This file was already imported.');
+  const { stored: incoming, problems } = readFile(row.bytes);
+  const { existing, based } = await readSnapshot(d, async (tx) => ({ existing: await loadStored(tx), based: await latestActionId(tx) }));
+  return { review: buildReview(existing, incoming, problems, matches), based, fileName: row.file_name };
+}
+
+export type ApplyResult = { actionId: number } | { unchanged: true } | { stale: true } | { alreadyApplied: true };
+
+export async function applyPendingImport(d: Kysely<Database>, member: Member, id: number, decisions: Decisions, based: number): Promise<ApplyResult> {
+  assertCan(member, 'import');
+  const row = await pending(d, id);
+  if (row.status !== 'pending') return { alreadyApplied: true };
+  const { stored: incoming } = readFile(row.bytes);
+  try {
+    return await withAction(d, member, { kind: 'import', summary: `Imported ${row.file_name}`, importId: id }, async (tx, actionId) => {
+      const existing = await loadStored(tx);
+      const after = applyImport(existing, incoming, decisions, idAllocator(existing, incoming));
+      await saveStored(tx, existing, after);
+      const n = after.people.length - existing.people.length;
+      const m = Object.values(decisions.details).filter((c) => c !== 'skip').length;
+      const changed = await tx.selectFrom('changes').select('id').where('action_id', '=', actionId).limit(1).executeTakeFirst();
+      if (!changed) {                                   // nothing in the file changed the tree: no action is kept
+        await tx.updateTable('imports').set({ status: 'applied', action_id: null }).where('id', '=', id).execute();
+        return { unchanged: true } as const;
+      }
+      await tx.updateTable('actions').set({ summary: `Imported ${row.file_name}: ${n} new ${n === 1 ? 'person' : 'people'}, ${m} ${m === 1 ? 'detail' : 'details'}` }).where('id', '=', actionId).execute();
+      await tx.updateTable('imports').set({ status: 'applied', action_id: actionId }).where('id', '=', id).execute();
+      return { actionId };
+    }, {
+      basedOn: based,
+      check: async (tx) => {
+        const r = await tx.selectFrom('imports').select(['status', 'member_id']).where('id', '=', id).executeTakeFirst();
+        if (!r || r.status !== 'pending' || r.member_id !== member.id) throw new AlreadyApplied();
+      },
+    });
+  } catch (e) {
+    if (e instanceof StaleError) return { stale: true };
+    if (e instanceof AlreadyApplied) return { alreadyApplied: true };
+    throw e;
+  }
+}
+
+export async function cancelImport(d: Kysely<Database>, member: Member, id: number): Promise<void> {
+  assertCan(member, 'import');
+  await d.deleteFrom('imports').where('id', '=', id).where('status', '=', 'pending').where('member_id', '=', member.id).execute();
+}
+
+/** The file exactly as uploaded. Owners only, and only once it has been applied. */
+export async function originalFile(d: Kysely<Database>, member: Member, id: number): Promise<{ fileName: string; bytes: Uint8Array }> {
+  assertCan(member, 'originals');
+  const row = await pending(d, id);
+  if (row.status !== 'applied') throw new ImportError('This file has not been imported.');
+  return { fileName: row.file_name, bytes: new Uint8Array(row.bytes) };
+}

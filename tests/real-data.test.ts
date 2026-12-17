@@ -17,6 +17,9 @@ import { exportFor } from '@/server/dal/export';
 import { loadStored } from '@/server/dal/tree';
 import { storedToTree } from '@/gedcom/derive';
 import { toData } from '@/domain/tree';
+import { applyPendingImport, reviewImport, uploadImport } from '@/server/dal/imports';
+import { applyImport, buildReview, idAllocator } from '@/import/review';
+import { allSuggested, birthDates } from './fixtures/stored';
 
 const dir = process.env.FAMILY_DATA_DIR ?? '../data';
 const expectedPath = path.join(dir, 'expected.json');
@@ -93,5 +96,40 @@ describe.skipIf(!present)('the real combined file through the database', () => {
     const out = await exportFor(d, owner, '7.0', 'include');
     const again = await seededText(out.text);
     expect(toData(storedToTree(await loadStored(again)))).toEqual(toData(t));
+  });
+});
+
+describe.skipIf(!present)('importing the second real file into the combined one', () => {
+  const imp = expected?.importSecond;
+  const fileOf = (n: string) => readFileSync(path.join(dir, n));
+  const storedOf = (n: string) => toStored(parseGedcom(fileOf(n).toString('utf8'))).stored;
+
+  test('six people are asked about, with nothing chosen; guessing them all as new would give 62', async () => {
+    const existing = storedOf(imp.first), incoming = storedOf(imp.second);
+    const r = buildReview(existing, incoming, []);
+    expect(r.questions.map((q) => q.likely).sort()).toEqual(imp.asks);
+    expect(r.questions.every((q) => q.answer === null)).toBe(true);
+    expect(() => applyImport(existing, incoming, { matches: {}, details: {}, markMarried: [] }, idAllocator(existing, incoming))).toThrow(/answer/i);
+    const allNew = Object.fromEntries(r.questions.map((q) => [q.incomingId, 'new']));
+    const after = applyImport(existing, incoming, allSuggested(buildReview(existing, incoming, [], allNew), allNew), idAllocator(existing, incoming));
+    expect(after.people.length).toBe(62);
+  });
+
+  test('confirming the six gives the expected counts, and a second import changes nothing', async () => {
+    const d = await seededText(fileOf(imp.first).toString('utf8'));
+    const id = await uploadImport(d, owner, imp.second, fileOf(imp.second));
+    const { review: first } = await reviewImport(d, owner, id, {});
+    expect(first.questions).toHaveLength(imp.asks.length);
+    const matches = imp.confirm as Record<string, string>;
+    const { review, based } = await reviewImport(d, owner, id, matches);
+    expect(review.questions.every((q) => q.answer !== null)).toBe(true);
+    expect(review.problems).toEqual([]);
+    const res = await applyPendingImport(d, owner, id, allSuggested(review, matches), based);
+    expect(res).toMatchObject({ actionId: expect.any(Number) });
+    const stored = await loadStored(d);
+    const t = storedToTree(stored);
+    expect({ people: t.people.size, families: t.families.size, birthDates: birthDates(stored) }).toEqual(imp.after);
+    const again = await uploadImport(d, owner, imp.second, fileOf(imp.second));
+    expect((await reviewImport(d, owner, again, {})).review.nothingNew).toBe(true);
   });
 });

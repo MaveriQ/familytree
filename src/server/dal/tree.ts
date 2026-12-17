@@ -12,6 +12,11 @@ export class Forbidden extends Error {
   constructor() { super("You don't have permission to do that."); this.name = 'Forbidden'; }
 }
 
+/** For actions that don't depend on a particular person: the same check, with nobody in particular in mind. */
+export function assertCan(member: Member, action: Action): void {
+  if (!accessFor(member, { people: new Map(), families: new Map() }).can(action)) throw new Forbidden();
+}
+
 type Q = Kysely<Database> | Tx;
 const json = (v: unknown) => JSON.stringify(v);
 const same = (a: unknown, b: unknown) => json(a) === json(b);

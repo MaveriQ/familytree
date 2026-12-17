@@ -53,3 +53,11 @@ export async function seededText(text: string): Promise<Kysely<Database>> {
   return d;
 }
 export const seeded = (file: string) => seededText(readFileSync(`tests/fixtures/${file}`, 'utf8'));
+
+/** One small action that changes one row, for tests about a tree that changed under a reviewer. */
+export async function touchTree(d: Kysely<Database>, member: Member): Promise<void> {
+  await withAction(d, member, { kind: 'import', summary: 'touch' }, async (tx) => {
+    const p = await tx.selectFrom('people').select('id').orderBy('seq').limit(1).executeTakeFirstOrThrow();
+    await tx.updateTable('people').set({ placeholder: true }).where('id', '=', p.id).execute();
+  });
+}
