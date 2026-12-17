@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { findKinship } from '@/domain/kinship';
-import { birthFamily, familiesAsChild, fromData, markCouplesMarried } from '@/domain/tree';
+import type { Check } from '@/domain/checks';
+import { birthFamily, familiesAsChild, fromData } from '@/domain/tree';
 import type { Tree, TreeData } from '@/domain/types';
-import type { Problem } from '@/gedcom/to-tree';
 import { layoutFocus } from '@/layout/focus';
 import type { Layout } from '@/layout/types';
 import { layoutWhole } from '@/layout/whole';
@@ -61,15 +61,13 @@ const store = (key: string, value: string | null) => {
   window.dispatchEvent(new Event('familytree-storage'));
 };
 
-export default function TreeApp({ data, start, problems, fileKey }: { data: TreeData; start: string; problems: Problem[]; fileKey: string }) {
+export default function TreeApp({ data, start, checks: problems, storeKey }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[] }) {
   const baseTree = useMemo(() => fromData(data), [data]);
-  const meKey = `familytree.me.${fileKey}`;
-  const marriedKey = `familytree.married.${fileKey}`;
+  const meKey = `familytree.me.${storeKey}`;
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
-  const married = useStored(marriedKey) === 'yes';
   const savedMe = useStored(meKey);
   const me = savedMe && baseTree.people.has(savedMe) ? savedMe : null; // ignored if they aren't in this file
-  const tree = useMemo(() => (married ? markCouplesMarried(baseTree) : baseTree), [baseTree, married]);
+  const tree = baseTree;
   const [picked, setPicked] = useState<string | null>(null);
   const selected = picked && baseTree.people.has(picked) ? picked : me ?? start;
   const [mode, setMode] = useState<Mode>('around');
@@ -98,7 +96,6 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
     setPicked(selected); // keep looking at the same person
     store(meKey, id);
   };
-  const setMarriedSaved = (v: boolean) => store(marriedKey, v ? 'yes' : null);
 
   const around = useMemo(() => layoutFocus(tree, selected, opened), [tree, selected, opened]);
   useEffect(() => {
@@ -112,7 +109,6 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
   const openFold = useCallback((key: string) => setOpened((s) => new Set(s).add(key)), []);
   const openCouple = useCallback((familyId: string) => { setExplain(familyId); setPanelOpen(true); }, []);
 
-  const unmarried = [...baseTree.families.values()].filter((f) => f.partners.length === 2 && f.coupleStatus === 'not-stated').length;
   const wholeReady = whole && whole.tree === tree ? whole.layout : null;
 
   return (
@@ -124,28 +120,16 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
           <button type="button" aria-pressed={mode === 'whole'} onClick={() => setMode('whole')}>Whole tree</button>
         </div>
         <div className="notice">
-          {unmarried > 0 && !married && (
-            <>
-              <span>{unmarried === 1 ? '1 couple has no marriage recorded' : `${unmarried} couples have no marriage recorded`}</span>
-              <button type="button" className="link" onClick={() => setMarriedSaved(true)}>Show them as married</button>
-            </>
-          )}
-          {unmarried > 0 && married && (
-            <>
-              <span>{unmarried === 1 ? 'Showing 1 couple as married' : `Showing ${unmarried} couples as married`}</span>
-              <button type="button" className="link" onClick={() => setMarriedSaved(false)}>Show as recorded</button>
-            </>
-          )}
           {problems.length > 0 && (
             <button type="button" className="link" onClick={() => setShowProblems((v) => !v)}>
-              {problems.length === 1 ? '1 thing to check in this file' : `${problems.length} things to check in this file`}
+              {problems.length === 1 ? '1 thing to check' : `${problems.length} things to check`}
             </button>
           )}
         </div>
       </header>
       {showProblems && (
         <section className="problems" aria-label="Things to check">
-          <h2>Things to check in this file</h2>
+          <h2>Things to check</h2>
           <ul>{problems.map((p, i) => <li key={i} dir="auto">{p.message}</li>)}</ul>
         </section>
       )}
@@ -160,11 +144,11 @@ export default function TreeApp({ data, start, problems, fileKey }: { data: Tree
               onSelect={select}
               onOpenFold={openFold}
               onOpenCouple={openCouple}
-              viewKey={`around:${selected}:${[...opened].join('|')}:${married}`}
+              viewKey={`around:${selected}:${[...opened].join('|')}`}
             />
           )}
           {mounted && mode === 'whole' && wholeReady && (
-            <TreeCanvas key="whole" tree={tree} layout={wholeReady} selected={selected} onSelect={select} onOpenFold={openFold} onOpenCouple={openCouple} viewKey={`whole:${married}`} />
+            <TreeCanvas key="whole" tree={tree} layout={wholeReady} selected={selected} onSelect={select} onOpenFold={openFold} onOpenCouple={openCouple} viewKey="whole" />
           )}
           {mode === 'whole' && !wholeReady && (
             <div className="loading">{wholeFailed ? "The whole tree couldn't be drawn. Try Around a person instead." : 'Laying out the whole tree…'}</div>

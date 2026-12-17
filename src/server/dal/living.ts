@@ -2,7 +2,7 @@ import type { Kysely } from 'kysely';
 import type { Database } from '@/db/schema';
 import { personOf } from '@/gedcom/derive';
 import type { Dialect, Unit } from '@/gedcom/node';
-import { contextOf, nameOf } from '@/import/review';
+import { contextOf } from '@/import/review';
 import type { Member } from '../access';
 import { latestActionId, readSnapshot, StaleError, withAction } from './action';
 import { assertCan, loadStored, saveStored } from './tree';

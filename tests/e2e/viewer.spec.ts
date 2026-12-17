@@ -37,14 +37,13 @@ test('switching views', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Noor Aziz' })).toBeVisible();
   await expect(box(page, 'Noor Aziz')).toHaveCount(1);
 });
-test('marriages are not assumed', async ({ page }) => {
+test('marriages are not assumed, and there is no switch for them', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'This is me' }).click();
   await box(page, 'یوسف خان').click();
   await expect(page.getByText("your mother's sister's partner")).toBeVisible();
-  await expect(page.getByText('1 couple has no marriage recorded')).toBeVisible();
-  await page.getByRole('button', { name: 'Show them as married' }).click();
-  await expect(page.getByText("your mother's sister's husband")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show them as married' })).toHaveCount(0);
+  await expect(page.getByText(/no marriage recorded/)).toHaveCount(0);
 });
 test('long and Urdu names stay inside their boxes', async ({ page }) => {
   await page.goto('/');

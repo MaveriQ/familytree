@@ -1,9 +1,12 @@
 import { defineConfig } from '@playwright/test';
 
 const PORT = 3100;
+// The browser tests use their own database, which is emptied and refilled. Never the one in .env.local.
+process.env.E2E_DATABASE_URL ??= 'postgres://familytree:familytree@127.0.0.1:5433/familytree_e2e';
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  globalSetup: './tests/e2e/global-setup.ts',
   timeout: 30_000,
   workers: 1,
   use: {
@@ -14,9 +17,9 @@ export default defineConfig({
   },
   webServer: {
     command: `npm run build && npm run start -- -p ${PORT}`,
-    url: `http://127.0.0.1:${PORT}`,
+    url: `http://127.0.0.1:${PORT}/favicon.ico`,   // not the page: it needs the database, which the global setup creates
     timeout: 240_000,
     reuseExistingServer: false,
-    env: { FAMILY_FILE: 'tests/fixtures/sample.ged', FAMILY_START: 'I7', NEXT_DIST_DIR: '.next-e2e' },
+    env: { DATABASE_URL: process.env.E2E_DATABASE_URL, FAMILY_START: 'I7', NEXT_DIST_DIR: '.next-e2e' },
   },
 });

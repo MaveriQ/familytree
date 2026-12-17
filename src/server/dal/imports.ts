@@ -107,3 +107,18 @@ export async function originalFile(d: Kysely<Database>, member: Member, id: numb
   if (row.status !== 'applied') throw new ImportError('This file has not been imported.');
   return { fileName: row.file_name, bytes: new Uint8Array(row.bytes) };
 }
+
+/** For `npm run db:import` and the browser tests: a whole file into a tree with nothing in it, in one action, keeping the file's ids. */
+export async function importIntoEmptyTree(d: Kysely<Database>, member: Member, fileName: string, bytes: Uint8Array, married: boolean):
+  Promise<{ people: number; families: number }> {
+  const now = await readSnapshot(d, (tx) => loadStored(tx));
+  if (now.people.length + now.families.length + now.records.length > 0) {
+    throw new ImportError('The tree already has people in it. This only imports into an empty tree. Use the Import page to add a file to a tree.');
+  }
+  const id = await uploadImport(d, member, fileName, bytes);
+  const { review, based } = await reviewImport(d, member, id, {});
+  const res = await applyPendingImport(d, member, id, { matches: {}, details: {}, markMarried: married ? review.unmarried.map((u) => u.incomingId) : [] }, based);
+  if (!('actionId' in res)) throw new ImportError('Nothing was imported.');
+  const after = await readSnapshot(d, (tx) => loadStored(tx));
+  return { people: after.people.length, families: after.families.length };
+}

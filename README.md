@@ -6,15 +6,22 @@ A read-only web app that opens a GEDCOM file and shows the family around one per
 
 ## Start it with your own file
 
+The tree lives in PostgreSQL, which runs in Docker from this folder (see Database below).
+
 ```sh
 npm install
+npm run db:up                                   # start PostgreSQL
+npm run db:migrate                              # create the tables
+npm run db:import -- /path/to/your-tree.ged     # only into an empty tree; add --married yes to record a marriage for every couple that has none
 npm run build
-FAMILY_FILE=/path/to/your-tree.ged npm start
+npm start
 ```
 
-Then open <http://127.0.0.1:3000>. Optional: `FAMILY_START=I35` opens on that person (the id from the file) instead of the first person in it. The file is read each time the page is opened, so the same build can open any file.
+Then open <http://127.0.0.1:3000>. Optional: `FAMILY_START=I35` opens on that person (the id from the file) instead of the first person in the tree. To add more files later, use the Import page, which asks before it merges anyone.
 
-"This is me" and "Show them as married" are remembered in your browser only, separately for each file. The app never changes the file.
+`FAMILY_ACT_AS=owner|editor|viewer` chooses who the app acts as until sign-in exists (owner if it isn't set). A view-only member is never sent living people's details, so this is how to see what they see. Keep the app on `127.0.0.1`.
+
+"This is me" is remembered in your browser only, under a random key kept in the database. If you used the earlier version that read a file directly, you will choose it once again.
 
 For development, use `npm run dev` in place of the build and start steps.
 
@@ -27,7 +34,7 @@ npm run lint
 npm run e2e         # browser tests (Playwright)
 ```
 
-The browser tests need Chromium: run `npx playwright install chromium` once. If you already have a Chromium installed, set `PLAYWRIGHT_CHROMIUM_PATH` to its executable instead.
+The browser tests use their own database, `familytree_e2e` (created for you, then emptied and refilled before each run; it refuses to touch any other). Start PostgreSQL first. They need Chromium: run `npx playwright install chromium` once. If you already have a Chromium installed, set `PLAYWRIGHT_CHROMIUM_PATH` to its executable instead.
 
 `tests/real-data.test.ts` also checks your real files when they are available. It looks in `../data` (or the folder in `FAMILY_DATA_DIR`) for an `expected.json` and is skipped if there isn't one. Nothing from that folder is ever committed.
 

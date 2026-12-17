@@ -11,7 +11,8 @@
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "db:up": "docker compose up -d --wait db",
-    "db:migrate": "tsx scripts/migrate.ts"
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:import": "tsx scripts/import-file.ts"
   },
   "dependencies": {
     "@xyflow/react": "^13.1.0",
