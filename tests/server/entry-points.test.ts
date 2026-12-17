@@ -33,10 +33,13 @@ export const ENTRY_POINTS: Record<string, Record<string, Call>> = {
 };
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = path.join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });
 
-test('every route and server action is in this list, with every function it exports', () => {
+/** Every route file, and every file marked 'use server', whatever it is called or however it exports. Compared with what the modules really export. */
+test('every route and server action is in this list, with every function it exports', async () => {
   const found: Record<string, string[]> = {};
-  for (const f of files('src/app').filter((f) => /\/(route|actions)\.ts$/.test(f))) {
-    found[path.relative('src/app', f)] = [...readFileSync(f, 'utf8').matchAll(/export async function (\w+)/g)].map((m) => m[1]).sort();
+  for (const f of files('src').filter((f) => /\/route\.tsx?$/.test(f) || /^\s*['"]use server['"]/m.test(readFileSync(f, 'utf8')))) {
+    const mod = await import(/* @vite-ignore */ path.resolve(f));
+    const fns = Object.entries(mod).filter(([, v]) => typeof v === 'function').map(([k]) => k).sort();
+    found[path.relative('src/app', f)] = fns;
   }
   expect(found).toEqual(Object.fromEntries(Object.entries(ENTRY_POINTS).map(([k, v]) => [k, Object.keys(v).sort()])));
 });

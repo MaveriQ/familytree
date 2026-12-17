@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { testInviteSender } from '@/server/auth/invite-sender';
 vi.mock('@/server/auth/identity');
 import { closeDb, db } from '@/db/client';
 import { cancelInvite, invite, remove, sendAgain, setRole } from '@/app/members/actions';
@@ -44,4 +45,14 @@ test.each(['test-editor', 'test-viewer'])('%s calling the actions by address is 
 test('the last owner is told why they cannot remove themselves', async () => {
   signInAs('test-owner');
   expect(await remove('local-owner')).toEqual({ error: 'There must always be at least one owner. Make someone else an owner first.' });
+});
+
+test('when the email service fails, the owner gets a plain message and nothing is saved', async () => {
+  signInAs('test-owner');
+  const spy = vi.spyOn(testInviteSender, 'send').mockRejectedValue(new Error('upstream 429'));
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    expect(await invite('Sam Example', 'sam@example.com', 'viewer')).toEqual({ error: "The invitation couldn't be sent just now. Try again in a minute." });
+  } finally { spy.mockRestore(); quiet.mockRestore(); }
+  expect(await db().selectFrom('members').select('id').where('email', '=', 'sam@example.com').execute()).toEqual([]);
 });

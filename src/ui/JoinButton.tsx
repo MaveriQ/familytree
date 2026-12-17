@@ -13,7 +13,9 @@ export default function JoinPanel({ initial }: { initial: Waiting }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const join = () => start(async () => {
-    const r = await acceptMyInvitation(inv.id, inv.revision);
+    let r: Awaited<ReturnType<typeof acceptMyInvitation>>;
+    try { r = await acceptMyInvitation(inv.id, inv.revision); }
+    catch { setError('That did not work. Sign in again and try once more.'); return; }
     if (!r) return;
     setError(r.error);
     if (r.current) setInv(r.current); else router.refresh();

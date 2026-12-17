@@ -15,7 +15,8 @@ async function run(work: Parameters<typeof asMember<string>>[0]): Promise<Done> 
     return { message: await asMember(async (d, m) => { assertCan(m, 'members'); return work(d, m); }) };
   } catch (e) {
     if (e instanceof Forbidden || e instanceof AccessError) return { error: e.message };
-    throw e;
+    console.error('members action failed:', e instanceof Error ? e.message : e);   // the email service, or the network
+    return { error: "The invitation couldn't be sent just now. Try again in a minute." };
   }
 }
 

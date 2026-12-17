@@ -27,7 +27,8 @@ export default function MembersPanel({ rows }: { rows: MemberRow[] }) {
   const onlyOwner = rows.filter((r) => r.role === 'owner' && r.canSignIn).length <= 1;
 
   const act = (work: () => Promise<{ message: string } | { error: string }>, after?: () => void) => start(async () => {
-    const r = await work();
+    let r: { message: string } | { error: string };
+    try { r = await work(); } catch { r = { error: 'That did not work. Check your connection and try again.' }; }
     setResult(r); setConfirming(null);
     if ('message' in r) { after?.(); router.refresh(); }
   });
