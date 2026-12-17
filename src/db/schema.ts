@@ -23,7 +23,7 @@ export interface Database {
   actions: { id: Generated<number>; member_id: string; at: Generated<Date>; kind: string; summary: string; import_id: number | null };
   changes: {
     id: Generated<number>; action_id: number; table_name: string;
-    row_key: ColumnType<any, string, string>; before: ColumnType<any, string | null, string | null>; after: ColumnType<any, string | null, string | null>;
+    row_key: ColumnType<Record<string, unknown>, string, string>; before: ColumnType<Record<string, unknown> | null, string | null, string | null>; after: ColumnType<Record<string, unknown> | null, string | null, string | null>;
   };
   imports: {
     id: Generated<number>; member_id: string; uploaded_at: Generated<Date>; file_name: string;
