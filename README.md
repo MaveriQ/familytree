@@ -50,3 +50,28 @@ npm run db:migrate
 ```
 
 Copy `.env.example` to `.env.local`. The data lives in `app/.data/postgres`, which is not committed. Tests make their own throwaway databases and need `db:up` first.
+
+## Trying an import without touching your own tree
+
+Make a throwaway database, point the commands at it for one terminal only, and drop it afterwards:
+
+```sh
+docker compose exec -T db psql -U familytree -d postgres -c 'create database familytree_try'
+export DATABASE_URL=postgres://familytree:familytree@127.0.0.1:5433/familytree_try
+npm run db:migrate
+npm run db:import -- tests/fixtures/sample.ged
+npm run build && npm start        # then open the Import page and choose tests/fixtures/death.ged
+# when finished: stop the app, close that terminal, and
+docker compose exec -T db psql -U familytree -d postgres -c 'drop database familytree_try with (force)'
+```
+
+`death.ged` has a death and burial for two people who are not yet recorded as deceased (a question with no default), a couple with no marriage recorded, a couple recorded as never married, and one differently spelled name. To see what a view-only member sees, start the app with `FAMILY_ACT_AS=viewer`.
+
+## Not yet
+
+- Undo, merging two people into one, editing forms and search (Plan 4).
+- Sign-in, invitations and changing roles (Plan 3). Until then the app acts as `FAMILY_ACT_AS` and must stay on `127.0.0.1`.
+- Photos, zip and `.gdz` files (Plan 5).
+- Going live: HTTPS, backups and restore (Plan 6).
+- Two layout cases in the whole-tree view are still expected to fail (`test.fails` in the layout tests).
+- Character set ANSEL is refused with a message; UTF-8, UTF-16 with a byte order mark, ASCII and ANSI are read.
