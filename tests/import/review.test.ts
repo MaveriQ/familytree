@@ -120,3 +120,11 @@ test('a person can be changed from the automatic match to a new person', () => {
   expect(r.autoMatches.find((a) => a.name === 'Sara Aziz')).toMatchObject({ choice: 'new' });
   expect(r.newPeople.map((p) => p.name)).toEqual(['Sara Aziz']);
 });
+test('a detail nobody answered is never applied by default', () => {
+  const m = answersFor(sample, second);
+  const r = buildReview(sample, second, [], m);
+  const d = allSuggested(r, m);
+  const dropped = r.details.find((x) => x.kind === 'new')!;
+  delete d.details[dropped.key];                                   // a review that was out of date: this row was never shown
+  expect(() => applyImport(sample, second, d, idAllocator(sample, second))).toThrow(/answer/i);
+});

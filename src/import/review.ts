@@ -262,8 +262,8 @@ export function applyImport(existing: StoredTree, incoming: StoredTree, d: Decis
   if (A.unanswered.length) throw new Error('Please answer every question about who is the same person.');
   if (A.duplicates.length) throw new Error(A.duplicates[0]);
   for (const det of A.details) {
-    const c = d.details[det.key] ?? det.suggested;
-    if (c === null || c === undefined) throw new Error(`Please answer the question about ${det.ownerName}: ${det.label}.`);
+    const c = d.details[det.key];      // the suggestion is only what the screen shows first: a row nobody answered is never applied
+    if (c === undefined) throw new Error(`Please answer the question about ${det.ownerName}: ${det.label}.`);
     if (!det.choices.includes(c)) throw new Error(`"${c}" isn't a choice for ${det.label}.`);
   }
   const okMarried = new Set(A.unmarried.map((u) => u.incomingId));
@@ -311,7 +311,7 @@ export function applyImport(existing: StoredTree, incoming: StoredTree, d: Decis
   }
 
   for (const det of A.details) {
-    const choice = d.details[det.key] ?? det.suggested!;
+    const choice = d.details[det.key];
     if (choice === 'skip') continue;
     const a = A.acts.get(det.key)!;
     if (a.t === 'unit') {

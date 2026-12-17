@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { confirmImport, discardImport, reviewWith } from '@/app/import/actions';
 import type { Choice, Decisions, Detail, Review } from '@/import/review';
 
@@ -18,12 +18,15 @@ export default function ImportReview({ id, fileName, initial, initialBased, noti
   const [changing, setChanging] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(notice);
   const [pending, start] = useTransition();
+  const latest = useRef(0);
 
   const answer = (incomingId: string, value: string) => {
     const next = { ...matches, [incomingId]: value };
     setMatches(next);
+    const mine = ++latest.current;
     start(async () => {
       const r = await reviewWith(id, next);
+      if (mine !== latest.current) return;          // a newer answer is already on its way: this one is out of date
       if ('error' in r) setError(r.error); else { setReview(r.review); setBased(r.based); setError(null); }
     });
   };
