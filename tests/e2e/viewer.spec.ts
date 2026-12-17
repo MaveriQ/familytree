@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { signIn } from './sign-in';
+
+test.beforeEach(({ context }) => signIn(context, 'owner'));
 
 const box = (p: Page, name: string) => p.getByTestId('tree').getByRole('button', { name, exact: true });
 test('opens on a person and moves', async ({ page }) => {

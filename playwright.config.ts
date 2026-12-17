@@ -20,6 +20,10 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}/favicon.ico`,   // not the page: it needs the database, which the global setup creates
     timeout: 240_000,
     reuseExistingServer: false,
-    env: { DATABASE_URL: process.env.E2E_DATABASE_URL, FAMILY_START: 'I7', NEXT_DIST_DIR: '.next-e2e' },
+    // The empty Clerk keys override any real ones in .env.local (Next does not replace variables that are already set).
+    env: {
+      DATABASE_URL: process.env.E2E_DATABASE_URL, FAMILY_START: 'I7', NEXT_DIST_DIR: '.next-e2e',
+      FAMILY_TEST_SIGN_IN: '1', CLERK_SECRET_KEY: '', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: '', FAMILY_APP_URL: `http://127.0.0.1:${PORT}`,
+    },
   },
 });

@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { resetE2eDatabase } from './reset';
+import { signIn } from './sign-in';
 
 // The tree holds sample.ged; each test starts from it again, and the last one leaves it that way for viewer.spec.ts.
-test.beforeEach(() => resetE2eDatabase());
+test.beforeEach(async ({ context }) => { await resetE2eDatabase(); await signIn(context, 'owner'); });
 test.afterAll(() => resetE2eDatabase());
 
 test('import the second file: four questions, review, apply, and a second import changes nothing', async ({ page }) => {
