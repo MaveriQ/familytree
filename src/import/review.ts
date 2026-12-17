@@ -55,8 +55,8 @@ interface Analysis {
   recMatch: (id: string) => string | null; refKey: (ref: string) => string;
 }
 
-const nameOf = (t: StoredTree, id: string) => { const p = t.people.find((x) => x.id === id); return p ? personOf(p).name : id; };
-function contextOf(t: StoredTree, id: string): string {
+export const nameOf = (t: StoredTree, id: string) => { const p = t.people.find((x) => x.id === id); return p ? personOf(p).name : id; };
+export function contextOf(t: StoredTree, id: string): string {
   const parents = t.families.find((f) => f.children.some((c) => c.personId === id));
   if (parents && parents.partners.length) return `child of ${parents.partners.map((p) => nameOf(t, p.personId)).join(' and ')}`;
   const partners = t.families.filter((f) => f.partners.some((p) => p.personId === id)).flatMap((f) => f.partners.filter((p) => p.personId !== id));

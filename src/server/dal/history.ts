@@ -1,0 +1,25 @@
+import { sql, type Kysely } from 'kysely';
+import type { Database } from '@/db/schema';
+import type { Member } from '../access';
+import { assertCan } from './tree';
+
+export interface HistoryEntry { actionId: number; at: Date; memberName: string; kind: string; summary: string; changes: number }
+
+const entries = (d: Kysely<Database>) => d.selectFrom('actions').innerJoin('members', 'members.id', 'actions.member_id').select([
+  'actions.id as actionId', 'actions.at as at', 'members.name as memberName', 'actions.kind as kind', 'actions.summary as summary',
+  sql<number>`(select count(*) from changes c where c.action_id = actions.id)`.as('changes'),
+]);
+
+export async function listHistory(d: Kysely<Database>, member: Member, limit = 100): Promise<HistoryEntry[]> {
+  assertCan(member, 'history');
+  return entries(d).orderBy('actions.id', 'desc').limit(limit).execute();
+}
+
+/** Actions that changed this person, or their links to families, newest first. */
+export async function personHistory(d: Kysely<Database>, member: Member, personId: string): Promise<HistoryEntry[]> {
+  assertCan(member, 'history');
+  return entries(d).where(sql<boolean>`exists (select 1 from changes c where c.action_id = actions.id and (
+    (c.table_name = 'people' and c.row_key->>'id' = ${personId}) or
+    (c.table_name in ('family_partners','family_children') and c.row_key->>'person_id' = ${personId})))`)
+    .orderBy('actions.id', 'desc').execute();
+}
