@@ -6,10 +6,11 @@ import { assertE2eConnection, assertE2eUrl } from '../e2e/target';
 import { adminUrl } from './urls';
 import { memberRow, migratedEmptyDb, urlOf } from './helpers';
 
+// Other test files make and drop t_ databases at the same time, so those are left out.
 const databases = async () => {
   const c = new Client({ connectionString: adminUrl() });
   await c.connect();
-  try { return (await c.query('select datname from pg_database order by 1')).rows.map((r) => r.datname as string).filter((n) => !/^t_[0-9a-f]{12}$/.test(n));   // other test files make and drop t_ databases at the same time } finally { await c.end(); }
+  try { return (await c.query('select datname from pg_database order by 1')).rows.map((r) => r.datname as string).filter((n) => !/^t_[0-9a-f]{12}$/.test(n));  } finally { await c.end(); }
 };
 const refusal = /Refusing to use ".*": the browser tests may only use familytree_e2e\./;
 
