@@ -138,3 +138,45 @@ export async function cancelInvitation(d: Kysely<Database>, member: Member, id: 
   });
   await revokeOrRemember(d, sender, invitationId);
 }
+
+const NO_LONGER = 'They are no longer a member.';
+const LAST_OWNER = 'There must always be at least one owner. Make someone else an owner first.';
+
+/** Refuses when `target` is the only active owner who can sign in, and the change takes that away. Runs under the lock. */
+async function assertNotLastOwner(tx: Tx, target: { role: Role; status: MemberStatus | undefined; clerk_user_id: string | null | undefined }): Promise<void> {
+  if (target.role !== 'owner' || target.status !== 'active' || !target.clerk_user_id) return;
+  const n = await tx.selectFrom('members').select(({ fn }) => fn.countAll().as('n'))
+    .where('role', '=', 'owner').where('status', '=', 'active').where('clerk_user_id', 'is not', null).executeTakeFirstOrThrow();
+  if (Number(n.n) <= 1) throw new AccessError(LAST_OWNER);
+}
+
+export async function changeRole(d: Kysely<Database>, member: Member, id: string, role: Role): Promise<void> {
+  assertCan(member, 'members');
+  let name = '', was: Role = role, waiting = false;
+  await withAction(d, member, { kind: 'access', summary: () => `Changed ${name} from ${was} to ${roleWord(role)}` }, async (tx) => {
+    if (was === role) return;   // nothing changes, so nothing is recorded
+    await tx.updateTable('members').set((eb) => ({ role, ...(waiting ? { revision: eb('revision', '+', 1) } : {}) })).where('id', '=', id).execute();
+  }, {
+    check: async (tx) => {
+      const cur = await tx.selectFrom('members').select(['name', 'role', 'status', 'clerk_user_id']).where('id', '=', id).executeTakeFirst();
+      if (!cur || (cur.status !== 'invited' && cur.status !== 'active')) throw new AccessError(NO_LONGER);
+      if (cur.role === 'owner' && role !== 'owner') await assertNotLastOwner(tx, cur);
+      name = cur.name; was = cur.role; waiting = cur.status === 'invited';
+    },
+  });
+}
+
+export async function removeMember(d: Kysely<Database>, member: Member, id: string): Promise<void> {
+  assertCan(member, 'members');
+  let name = '';
+  await withAction(d, member, { kind: 'access', summary: () => `Removed ${name}` }, async (tx) => {
+    await tx.updateTable('members').set({ status: 'removed', removed_at: new Date() }).where('id', '=', id).execute();
+  }, {
+    check: async (tx) => {
+      const cur = await tx.selectFrom('members').select(['name', 'role', 'status', 'clerk_user_id']).where('id', '=', id).executeTakeFirst();
+      if (!cur || cur.status !== 'active') throw new AccessError(NO_LONGER);
+      await assertNotLastOwner(tx, cur);
+      name = cur.name;
+    },
+  });
+}

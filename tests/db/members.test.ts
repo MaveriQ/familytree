@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+vi.mock('@/server/auth/identity');
 import { sql } from 'kysely';
-import { cancelInvitation, inviteMember, listMembers, resendInvitation, retryRevocations } from '@/server/dal/members';
+import { cancelInvitation, changeRole, inviteMember, listMembers, removeMember, resendInvitation, retryRevocations } from '@/server/dal/members';
+import { currentMember } from '@/server/dal/member';
+import { signInAs } from '../server/sign-in';
 import { listHistory } from '@/server/dal/history';
 import { AccessError, Forbidden } from '@/server/errors';
 import type { InviteSender } from '@/server/auth/invite-sender';
@@ -122,4 +125,73 @@ test('the list shows expired invitations as expired and hides the retired stand-
   expect(rows.find((r) => r.email === 'late@example.com')?.status).toBe('expired');
   expect(rows.find((r) => r.id === 'local-owner')?.isYou).toBe(true);
   await expect(listMembers(d, editor, NOW)).rejects.toBeInstanceOf(Forbidden);
+});
+
+describe('roles and removal', () => {
+  test('the owner changes a role; it is saved and recorded', async () => {
+    const sam = await addMember(d, { role: 'editor', name: 'Sam Example' });
+    await changeRole(d, owner, sam.id, 'viewer');
+    expect((await memberRow(d, sam.id)).role).toBe('viewer');
+    expect((await listHistory(d, owner))[0].summary).toBe('Changed Sam Example from editor to view-only member');
+  });
+  test('the same role again records nothing', async () => {
+    const sam = await addMember(d, { role: 'editor' });
+    const before = await actionCount();
+    await changeRole(d, owner, sam.id, 'editor');
+    expect(await actionCount()).toBe(before);
+  });
+  test('editors and viewers can do neither', async () => {
+    const sam = await addMember(d, { role: 'viewer' });
+    for (const m of [editor, viewer]) {
+      await expect(changeRole(d, m, sam.id, 'owner')).rejects.toBeInstanceOf(Forbidden);
+      await expect(removeMember(d, m, sam.id)).rejects.toBeInstanceOf(Forbidden);
+    }
+    expect(await memberRow(d, sam.id)).toMatchObject({ role: 'viewer', status: 'active' });
+  });
+  test('a removed member loses access on their next request', async () => {
+    const sam = await addMember(d, { role: 'editor', name: 'Sam Example' });
+    signInAs(sam.userId);
+    await currentMember(d);
+    await removeMember(d, owner, sam.id);
+    expect(await memberRow(d, sam.id)).toMatchObject({ status: 'removed', clerk_user_id: sam.userId });
+    await expect(currentMember(d)).rejects.toThrow("You don't have access to this family tree.");
+    expect((await listHistory(d, owner))[0].summary).toBe('Removed Sam Example');
+  });
+  test('the only owner can neither demote nor remove themselves', async () => {
+    await expect(changeRole(d, owner, owner.id, 'editor')).rejects.toThrow('There must always be at least one owner. Make someone else an owner first.');
+    await expect(removeMember(d, owner, owner.id)).rejects.toThrow('There must always be at least one owner. Make someone else an owner first.');
+    expect(await memberRow(d, owner.id)).toMatchObject({ role: 'owner', status: 'active' });
+  });
+  test('with a second owner, an owner may step down', async () => {
+    const pat = await addMember(d, { role: 'owner' });
+    await changeRole(d, pat, owner.id, 'editor');
+    expect((await memberRow(d, owner.id)).role).toBe('editor');
+  });
+  test('an owner who cannot sign in does not count', async () => {
+    await addMember(d, { role: 'owner', status: 'invited' });
+    await expect(removeMember(d, owner, owner.id)).rejects.toThrow(/at least one owner/);
+  });
+  test('two owners demoting each other at once: exactly one succeeds, one owner remains', async () => {
+    const pat = await addMember(d, { role: 'owner' });
+    const r = await Promise.allSettled([changeRole(d, owner, pat.id, 'editor'), changeRole(d, pat, owner.id, 'editor')]);
+    expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    const owners = await d.selectFrom('members').select('id').where('role', '=', 'owner').where('status', '=', 'active').execute();
+    expect(owners).toHaveLength(1);
+  });
+  test('an owner demoted a moment ago cannot use the owner role they had', async () => {
+    const pat = await addMember(d, { role: 'owner' });
+    const sam = await addMember(d, { role: 'viewer' });
+    await changeRole(d, owner, pat.id, 'editor');
+    await expect(changeRole(d, pat, sam.id, 'owner')).rejects.toBeInstanceOf(Forbidden);   // pat's object still says owner
+  });
+  test('changing the role of a waiting invitation advances its revision', async () => {
+    const id = await addMember(d, { role: 'viewer', status: 'invited', email: 'new@example.com' }).then((m) => m.id);
+    await changeRole(d, owner, id, 'editor');
+    expect(await memberRow(d, id)).toMatchObject({ role: 'editor', revision: 1 });
+  });
+  test('cancelled or removed rows cannot be changed', async () => {
+    const gone = await addMember(d, { role: 'viewer', status: 'removed' });
+    await expect(changeRole(d, owner, gone.id, 'editor')).rejects.toThrow('They are no longer a member.');
+    await expect(removeMember(d, owner, gone.id)).rejects.toThrow('They are no longer a member.');
+  });
 });
