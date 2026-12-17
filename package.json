@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 127.0.0.1",
+    "dev": "next dev -H localhost",
     "build": "next build",
-    "start": "next start -H 127.0.0.1",
+    "start": "next start -H localhost",
     "lint": "eslint",
     "test": "vitest run",
     "e2e": "playwright test",

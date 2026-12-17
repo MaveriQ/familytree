@@ -2,7 +2,7 @@
 
 A read-only web app that opens a GEDCOM file and shows the family around one person, or the whole tree, with relationship labels such as "first cousins" and "your mother's sister".
 
-**Keep it on your own computer for now.** It has sign-in, but no HTTPS and no backups yet, so it listens on `127.0.0.1` only: both the development and the production commands do. Do not change that, and do not put it on a server, until going live is done (Plan 6).
+**Keep it on your own computer for now.** It has sign-in, but no HTTPS and no backups yet, so it listens on loopback only (`localhost`, this computer): both the development and the production commands do. Do not change that, and do not put it on a server, until going live is done (Plan 6).
 
 ## Start it with your own file
 
@@ -17,7 +17,7 @@ npm run build
 npm start
 ```
 
-Then open <http://127.0.0.1:3000>. Optional: `FAMILY_START=I35` opens on that person (the id from the file) instead of the first person in the tree. To add more files later, use the Import page, which asks before it merges anyone.
+Then open <http://localhost:3000>. Optional: `FAMILY_START=I35` opens on that person (the id from the file) instead of the first person in the tree. To add more files later, use the Import page, which asks before it merges anyone.
 
 Nobody can see anything until they sign in and have been invited: see Sign-in below.
 
