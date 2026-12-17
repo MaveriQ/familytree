@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { Database, MemberStatus } from '@/db/schema';
 import type { InviteSender } from '../auth/invite-sender';
-import type { Member, Role } from '../access';
+import { roleWord, type Member, type Role } from '../access';
 import { AccessError } from '../errors';
 import { withAction, type Tx } from './action';
 import { assertCan } from './tree';
@@ -21,7 +21,7 @@ export function normaliseEmail(raw: string): string | null {
   const e = raw.trim().toLowerCase();
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : null;
 }
-export const roleWord = (r: Role): string => (r === 'owner' ? 'owner' : r === 'editor' ? 'editor' : 'view-only member');
+export { roleWord };
 
 type Q = Kysely<Database> | Tx;
 
@@ -179,4 +179,58 @@ export async function removeMember(d: Kysely<Database>, member: Member, id: stri
       name = cur.name;
     },
   });
+}
+
+export interface Waiting { id: string; revision: number; name: string; role: Role; invitedBy: string | null; expired: boolean }
+/** The invitation an account was shown, or is about to be shown. `invitedBy` is null for the first-owner claim. */
+export class InvitationChanged extends AccessError {
+  constructor() { super('This invitation has changed. Here is the current one.'); this.name = 'InvitationChanged'; }
+}
+const NO_INVITATION = 'There is no invitation waiting for this email address. Ask the owner to invite the address you signed in with.';
+const EXPIRED = 'This invitation has expired. Ask the owner to send it again.';
+const USED = 'This invitation has already been used or cancelled.';
+type Clock = Date | (() => Date);
+const readClock = (c: Clock) => (typeof c === 'function' ? c() : c);
+
+/** The waiting invitation for any of these verified addresses: one that has not expired first, then the oldest. */
+export async function pendingInvitationFor(d: Kysely<Database>, emails: string[], now: Clock = () => new Date()): Promise<Waiting | null> {
+  if (emails.length === 0) return null;
+  const at = readClock(now);
+  const rows = await d.selectFrom('members as m').leftJoin('members as i', 'i.id', 'm.invited_by')
+    .select(['m.id', 'm.revision', 'm.name', 'm.role', 'm.expires_at', 'm.invited_at', 'i.name as inviter'])
+    .where('m.status', '=', 'invited').where(({ eb, fn }) => eb(fn('lower', ['m.email']), 'in', emails)).execute();
+  const w = rows.map((r) => ({ r, expired: !!r.expires_at && r.expires_at <= at }))
+    .sort((a, b) => Number(a.expired) - Number(b.expired) || (a.r.invited_at?.getTime() ?? 0) - (b.r.invited_at?.getTime() ?? 0))[0];
+  return w ? { id: w.r.id, revision: w.r.revision ?? 0, name: w.r.name, role: w.r.role, invitedBy: w.r.inviter ?? null, expired: w.expired } : null;
+}
+
+/**
+ * Joins the invitation that was shown (by id and revision), never "whichever matches now". Everything is checked again under the lock:
+ * the row, its revision, the verified addresses, the expiry (the clock is read again there) and that the account has no membership yet.
+ */
+export async function acceptInvitation(
+  d: Kysely<Database>, userId: string, emails: string[], shown: { id: string; revision: number }, now: Clock = () => new Date(),
+): Promise<Member> {
+  const wanted = emails.map((e) => e.trim().toLowerCase());
+  const row = await d.selectFrom('members').select(['id', 'name', 'role', 'email', 'status', 'expires_at']).where('id', '=', shown.id).executeTakeFirst();
+  if (!row || row.status !== 'invited' || !row.email || !wanted.includes(row.email.toLowerCase())) throw new AccessError(NO_INVITATION);
+  if (row.expires_at && row.expires_at <= readClock(now)) throw new AccessError(EXPIRED);
+  let joined = { name: row.name, role: row.role }, joinedAt = new Date();
+  await withAction(d, { id: row.id, role: row.role }, { kind: 'access', summary: () => `${joined.name} joined as ${roleWord(joined.role)}` }, async (tx) => {
+    await tx.updateTable('members').set((eb) => ({ status: 'active', clerk_user_id: userId, joined_at: joinedAt, revision: eb('revision', '+', 1) })).where('id', '=', row.id).execute();
+  }, {
+    joining: true,
+    check: async (tx) => {
+      const cur = await tx.selectFrom('members').select(['name', 'role', 'email', 'status', 'revision', 'expires_at']).where('id', '=', shown.id).executeTakeFirst();
+      if (!cur || cur.status !== 'invited') throw new AccessError(USED);
+      if ((cur.revision ?? 0) !== shown.revision) throw new InvitationChanged();
+      if (!cur.email || !wanted.includes(cur.email.toLowerCase())) throw new AccessError(NO_INVITATION);
+      joinedAt = readClock(now);                                   // read again, under the lock
+      if (cur.expires_at && cur.expires_at <= joinedAt) throw new AccessError(EXPIRED);
+      const mine = await tx.selectFrom('members').select('id').where('clerk_user_id', '=', userId).where('status', '=', 'active').executeTakeFirst();
+      if (mine) throw new AccessError('You are already a member of this family tree.');
+      joined = { name: cur.name, role: cur.role };
+    },
+  });
+  return { id: row.id, name: joined.name, role: joined.role };
 }

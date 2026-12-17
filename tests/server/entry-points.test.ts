@@ -21,6 +21,7 @@ export const ENTRY_POINTS: Record<string, Record<string, Call>> = {
     confirmImport: async () => (await import('@/app/import/actions')).confirmImport(1, {} as never, 0),
     discardImport: async () => (await import('@/app/import/actions')).discardImport(1),
   },
+  'accept/actions.ts': { acceptMyInvitation: async () => (await import('@/app/accept/actions')).acceptMyInvitation('x', 0) },
   'living/actions.ts': { markSelectedDeceased: async () => (await import('@/app/living/actions')).markSelectedDeceased(['I1'], 0) },
 };
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = path.join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });

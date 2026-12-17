@@ -10,7 +10,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
   const { imported } = await searchParams;
   const page = await treePage();
   if (page.kind === 'signed-out') return <Gate kind={page.setUp ? 'signed-out' : 'not-set-up'} />;
-  if (page.kind === 'no-access') return <Gate kind="no-access" />;
+  if (page.kind === 'no-access') return <Gate kind={page.invitation ? 'invited' : 'no-access'} invitation={page.invitation} />;
   if (page.kind === 'forbidden') {
     return (
       <main className="message">

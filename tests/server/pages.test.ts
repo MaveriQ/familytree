@@ -2,6 +2,9 @@ import { expect, test, vi } from 'vitest';
 vi.mock('@/server/auth/identity');
 import { closeDb } from '@/db/client';
 import { treePage } from '@/server/dal/page-data';
+import { inviteMember } from '@/server/dal/members';
+import { testInviteSender } from '@/server/auth/invite-sender';
+import { db } from '@/db/client';
 import { signInAs } from './sign-in';
 import { readTreeFor } from '@/server/dal/tree';
 import { editor, freshDb, owner, seeded, urlOf, viewer } from '../db/helpers';
@@ -38,9 +41,21 @@ test('the front page reads nothing for a visitor who is signed out or a stranger
     expect(await treePage()).toEqual({ kind: 'signed-out', setUp: false });
     signInAs('test-stranger');
     const p = await treePage();
-    expect(p).toMatchObject({ kind: 'no-access' });   // Task 9 adds `invitation: Waiting | null`; here it is null
+    expect(p).toEqual({ kind: 'no-access', invitation: null });
     expect(JSON.stringify(p)).not.toMatch(/Aziz/);
     signInAs('test-viewer');
     expect((await treePage()).kind).toBe('ok');
+  } finally { await closeDb(); }
+});
+
+test('a stranger with a waiting invitation is shown it, and nothing of the tree', async () => {
+  await closeDb();
+  process.env.DATABASE_URL = urlOf(await seeded('sample.ged'));
+  try {
+    await inviteMember(db(), owner, { name: 'Sam Example', email: 'sam@example.com', role: 'viewer' }, testInviteSender);
+    signInAs('test-sam', ['sam@example.com']);
+    const p = await treePage();
+    expect(p).toMatchObject({ kind: 'no-access', invitation: { name: 'Sam Example', role: 'viewer', revision: 0, invitedBy: 'Local owner', expired: false } });
+    expect(JSON.stringify(p)).not.toMatch(/Aziz/);
   } finally { await closeDb(); }
 });

@@ -1,9 +1,10 @@
 import { sql, type Kysely } from 'kysely';
 import { db } from '@/db/client';
 import type { Database } from '@/db/schema';
-import { currentIdentity } from '../auth/identity';
+import { currentIdentity, verifiedEmails } from '../auth/identity';
 import type { Member, Role } from '../access';
-import { NotAMember, NotSignedIn } from '../errors';
+import { AccessError, NotAMember, NotSignedIn } from '../errors';
+import { acceptInvitation, pendingInvitationFor, type Waiting } from './members';
 
 export type Visitor =
   | { kind: 'signed-out' }
@@ -35,4 +36,20 @@ export async function currentMember(d: Kysely<Database> = db()): Promise<Member>
   if (v.kind === 'signed-out') throw new NotSignedIn();
   if (v.kind === 'stranger') throw new NotAMember();
   return v.member;
+}
+
+/**
+ * The signed-in visitor joins the invitation they were shown. Null means they joined. A refused join returns the message and the
+ * invitation as it stands now, so the person can decide again with what is true.
+ */
+export async function joinAsVisitor(shown: { id: string; revision: number }, d: Kysely<Database> = db()): Promise<{ error: string; current: Waiting | null } | null> {
+  const v = await whoIsVisiting(d);
+  if (v.kind === 'signed-out') throw new NotSignedIn();
+  if (v.kind === 'member') return { error: 'You are already a member of this family tree.', current: null };
+  const emails = await verifiedEmails();
+  try { await acceptInvitation(d, v.userId, emails, shown); return null; }
+  catch (e) {
+    if (!(e instanceof AccessError)) throw e;
+    return { error: e.message, current: await pendingInvitationFor(d, emails) };
+  }
 }

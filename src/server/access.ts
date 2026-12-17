@@ -2,6 +2,9 @@ import type { Tree } from '@/domain/types';
 
 export type Role = 'owner' | 'editor' | 'viewer';
 export interface Member { id: string; name: string; role: Role }
+/** How a role reads in a sentence. */
+export const roleWord = (r: Role): string => (r === 'owner' ? 'owner' : r === 'editor' ? 'editor' : 'view-only member');
+export const roleWithArticle = (r: Role): string => (r === 'viewer' ? 'a view-only member' : `${r === 'owner' || r === 'editor' ? 'an' : 'a'} ${r}`);
 export type Action = 'read' | 'edit' | 'import' | 'export-without-living' | 'export-everything'
   | 'history' | 'originals' | 'merge' | 'members' | 'photos';
 export const ALL_ACTIONS: Action[] = ['read', 'edit', 'import', 'export-without-living', 'export-everything', 'history', 'originals', 'merge', 'members', 'photos'];

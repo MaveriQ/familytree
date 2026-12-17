@@ -109,16 +109,23 @@ export async function holdTreeLock(d: Kysely<Database>): Promise<{ release(): Pr
   return { release: async () => { done.resolve(); await tx; } };
 }
 
-/** Waits until the database reports at least n requests queued on a lock, never for a guessed time. */
+/**
+ * Waits until the database reports at least n requests queued on a lock, never for a guessed time.
+ * It asks over its own connection, so a test whose requests fill the pool can't starve it.
+ */
 export async function waitUntilBlocked(d: Kysely<Database>, n = 1): Promise<void> {
-  const until = Date.now() + 5000;
-  for (;;) {
-    const { rows } = await sql<{ c: number }>`select count(*)::int c from pg_stat_activity
-      where datname = current_database() and wait_event_type = 'Lock' and state = 'active'`.execute(d);
-    if (rows[0].c >= n) return;
-    if (Date.now() > until) throw new Error('nothing is waiting for a lock');
-    await new Promise((r) => setTimeout(r, 10));
-  }
+  const c = new Client({ connectionString: urlOf(d) });
+  await c.connect();
+  try {
+    const until = Date.now() + 5000;
+    for (;;) {
+      const { rows } = await c.query(`select count(*)::int c from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock' and state = 'active'`);
+      if (rows[0].c >= n) return;
+      if (Date.now() > until) throw new Error('nothing is waiting for a lock');
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  } finally { await c.end(); }
 }
 
 export function deferred<T = void>(): { promise: Promise<T>; resolve(v: T): void; reject(e: unknown): void } {
