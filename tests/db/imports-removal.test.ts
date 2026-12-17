@@ -7,7 +7,7 @@ import { addMember, owner, seeded } from './helpers';
 
 const file = readFileSync('tests/fixtures/second.ged');
 const change = (d: Awaited<ReturnType<typeof seeded>>, id: string, set: { status?: 'removed'; role?: 'viewer' }) =>
-  withAction(d, owner, { kind: 'access', summary: 't' }, (tx) => tx.updateTable('members').set(set).where('id', '=', id).execute());
+  withAction(d, owner, { kind: 'access', summary: 't' }, async (tx) => { await tx.updateTable('members').set(set).where('id', '=', id).execute(); });
 
 test.each([[{ status: 'removed' as const }], [{ role: 'viewer' as const }]])('an upload under way when the editor is %o stores nothing', async (set) => {
   const d = await seeded('sample.ged');
