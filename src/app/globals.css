@@ -88,3 +88,22 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .members .help { color: #4a5a4d; font-size: 13px; }
 .members fieldset { border: 1px solid #d4ddd5; margin: 8px 0; }
+
+.person-search { position: relative; min-width: 9rem; }
+.person-search input { width: 100%; }
+.person-search-results { position: absolute; top: 100%; left: 0; width: min(22rem, 80vw); max-height: 40vh; overflow: auto; z-index: 10; background: white; color: #19281f; border: 1px solid #8b9d91; border-radius: .35rem; }
+.person-search-results ul { list-style: none; padding: 0; margin: 0; }
+.person-search-results li button { display: block; width: 100%; text-align: start; padding: .45rem; }
+.person-search-results li[aria-selected=true] button { background: #d7eadf; }
+.person-search-results small { display: block; }
+
+.editor-fields { padding-block: .5rem; }
+.editor-fields form, form.editor-fields { display: grid; gap: .5rem; }
+.editor-fields label:has(input:not([type=checkbox]), textarea, select) { display: grid; gap: .2rem; }
+.editor-fields ul { padding-inline-start: 1rem; }
+.editor-fields li { margin-block: .3rem; }
+.editor-buttons { display: flex; flex-wrap: wrap; gap: .35rem; }
+.tree-menu { position: fixed; z-index: 100; display: grid; gap: .25rem; max-width: min(225px, calc(100vw - 8px)); max-height: 45vh; overflow: auto; padding: .5rem; background: white; color: #19281f; border: 1px solid #8b9d91; border-radius: .35rem; }
+.tree-menu button { text-align: start; }
+.merge-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .75rem; }
+.merge-columns > div { min-width: 0; overflow-wrap: anywhere; }

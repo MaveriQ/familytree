@@ -21,6 +21,17 @@ export const ENTRY_POINTS: Record<string, Record<string, Call>> = {
     confirmImport: async () => (await import('@/app/import/actions')).confirmImport(1, {} as never, 0),
     discardImport: async () => (await import('@/app/import/actions')).discardImport(1),
   },
+  'editor/actions.ts': {
+    searchPeople: async () => (await import('@/app/editor/actions')).searchPeople('Example'),
+    personDetails: async () => (await import('@/app/editor/actions')).personDetails('I1'),
+    saveDetail: async () => (await import('@/app/editor/actions')).saveDetail('I1', undefined, '', { tag: 'NAME', index: 0, value: 'Example' }),
+    previewRemoval: async () => (await import('@/app/editor/actions')).previewRemoval({ person: 'I1' }),
+    applyRemoval: async () => (await import('@/app/editor/actions')).applyRemoval({ person: 'I1' }, 1),
+    previewMerge: async () => (await import('@/app/editor/actions')).previewMerge('I1', 'I2'),
+    applyMerge: async () => (await import('@/app/editor/actions')).applyMerge('I1', 'I2', 1),
+    reverseLatestEdit: async () => (await import('@/app/editor/actions')).reverseLatestEdit(1),
+    saveRelative: async () => (await import('@/app/editor/actions')).saveRelative({ anchor: 'I1', relation: 'sibling', name: 'Example' }, 1),
+  },
   'accept/actions.ts': { acceptMyInvitation: async () => (await import('@/app/accept/actions')).acceptMyInvitation('x', 0) },
   'members/actions.ts': {
     invite: async () => (await import('@/app/members/actions')).invite('Pat Example', 'pat@example.com', 'editor'),

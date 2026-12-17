@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { sql } from 'kysely';
 import { makeDb } from '../../src/db/client';
 import { resetE2eDatabase } from './reset';
+import { E2E_ORIGIN } from './origin';
 import { signIn } from './sign-in';
 
 const PAGES = ['/', '/import', '/import/1', '/export', '/living', '/history', '/members'];
@@ -50,7 +51,7 @@ test('a viewer guessing addresses gets nothing private', async ({ page, context 
   await expect(page.getByRole('link', { name: 'Members' })).toHaveCount(0);
 });
 test('invite, join, change role, remove: each change is saved and takes effect on the next request', async ({ browser }) => {
-  const ownerCtx = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' }); await signIn(ownerCtx, 'owner');
+  const ownerCtx = await browser.newContext({ baseURL: E2E_ORIGIN }); await signIn(ownerCtx, 'owner');
   const o = await ownerCtx.newPage();
   await o.goto('/members');
   await o.getByLabel('Name').fill('Sam Example');
@@ -60,11 +61,11 @@ test('invite, join, change role, remove: each change is saved and takes effect o
   await expect(o.getByText('Invitation sent to sam@example.com.')).toBeVisible();
   expect(await row('sam@example.com')).toEqual({ role: 'editor', status: 'invited', clerk_user_id: null });
 
-  const otherCtx = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' }); await signIn(otherCtx, { userId: 'test-pat', email: 'pat@example.com' });
+  const otherCtx = await browser.newContext({ baseURL: E2E_ORIGIN }); await signIn(otherCtx, { userId: 'test-pat', email: 'pat@example.com' });
   const other = await otherCtx.newPage(); await other.goto('/');
   await expect(other.getByRole('heading', { name: "You don't have access to this family tree" })).toBeVisible();
 
-  const samCtx = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' }); await signIn(samCtx, { userId: 'test-sam', email: 'sam@example.com' });
+  const samCtx = await browser.newContext({ baseURL: E2E_ORIGIN }); await signIn(samCtx, { userId: 'test-sam', email: 'sam@example.com' });
   const s = await samCtx.newPage(); await s.goto('/');
   await expect(s.getByText('Local owner invited you to the family tree as an editor.')).toBeVisible();
   await s.getByRole('button', { name: 'Join the family tree' }).click();
@@ -87,13 +88,13 @@ test('invite, join, change role, remove: each change is saved and takes effect o
   expect(await s.content()).not.toContain('Aziz');
 });
 test('someone who signed in with the wrong account can switch to the invited one in the same browser', async ({ browser }) => {
-  const owner = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' }); await signIn(owner, 'owner');
+  const owner = await browser.newContext({ baseURL: E2E_ORIGIN }); await signIn(owner, 'owner');
   const o = await owner.newPage(); await o.goto('/members');
   await o.getByLabel('Name').fill('Sam Example'); await o.getByLabel('Email address').fill('sam@example.com');
   await o.getByLabel('View-only').check(); await o.getByRole('button', { name: 'Send invitation' }).click();
   await expect(o.getByText('Invitation sent to sam@example.com.')).toBeVisible();
 
-  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' }); await signIn(ctx, { userId: 'test-wrong', email: 'wrong@example.com' });
+  const ctx = await browser.newContext({ baseURL: E2E_ORIGIN }); await signIn(ctx, { userId: 'test-wrong', email: 'wrong@example.com' });
   const p = await ctx.newPage(); await p.goto('/');
   await expect(p.getByRole('heading', { name: "You don't have access to this family tree" })).toBeVisible();
   expect(await p.content()).not.toContain('Aziz');
@@ -106,13 +107,13 @@ test('someone who signed in with the wrong account can switch to the invited one
   await expect(p.getByRole('button', { name: 'Sign in with a different account' })).toBeVisible();
 });
 test('a Join button left open after the owner changed the role does not join, and shows the new role', async ({ browser }) => {
-  const owner = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' }); await signIn(owner, 'owner');
+  const owner = await browser.newContext({ baseURL: E2E_ORIGIN }); await signIn(owner, 'owner');
   const o = await owner.newPage(); await o.goto('/members');
   await o.getByLabel('Name').fill('Sam Example'); await o.getByLabel('Email address').fill('sam@example.com');
   await o.getByLabel('View-only').check(); await o.getByRole('button', { name: 'Send invitation' }).click();
   await expect(o.getByText('Invitation sent to sam@example.com.')).toBeVisible();
 
-  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:3100' }); await signIn(ctx, { userId: 'test-sam', email: 'sam@example.com' });
+  const ctx = await browser.newContext({ baseURL: E2E_ORIGIN }); await signIn(ctx, { userId: 'test-sam', email: 'sam@example.com' });
   const s = await ctx.newPage(); await s.goto('/');
   await expect(s.getByText('as a view-only member')).toBeVisible();
 

@@ -1,3 +1,4 @@
+import { latestActionId } from './action';
 import { db } from '@/db/client';
 import { accessFor } from '../access';
 import { authMode } from '../auth/mode';
@@ -8,7 +9,7 @@ import { Forbidden, readTreeFor, type TreeView } from './tree';
 
 export type TreePage =
   | { kind: 'ok'; view: TreeView }
-  | { kind: 'empty'; canImport: boolean }
+  | { kind: 'empty'; canImport: boolean; canEdit: boolean; version: number }
   | { kind: 'forbidden' }
   | { kind: 'signed-out'; setUp: boolean }
   | { kind: 'no-access'; invitation: Waiting | null };
@@ -23,7 +24,8 @@ export async function treePage(): Promise<TreePage> {
   try {
     const view = await readTreeFor(d, member);
     if (view) return { kind: 'ok', view };
-    return { kind: 'empty', canImport: accessFor(member, { people: new Map(), families: new Map() }).can('import') };
+    const access = accessFor(member, { people: new Map(), families: new Map() });
+    return { kind: 'empty', canImport: access.can('import'), canEdit: access.can('edit'), version: await latestActionId(d) };
   } catch (e) {
     if (e instanceof Forbidden) return { kind: 'forbidden' };
     throw e;

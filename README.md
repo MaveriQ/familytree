@@ -97,3 +97,9 @@ docker compose exec -T db psql -U familytree -d postgres -c 'drop database famil
 - Going live: HTTPS, backups and restore (Plan 6).
 - Two layout cases in the whole-tree view are still expected to fail (`test.fails` in the layout tests).
 - Character set ANSEL is refused with a message; UTF-8, UTF-16 with a byte order mark, ASCII and ANSI are read.
+
+## Plan 4 editor
+
+Use **Find a person** on any signed-in screen. Selecting a result opens that person in the tree. Editors can open **Details and facts** or **+ Add relative**. Right-click a person or a relationship on the tree to see actions for that target. The selected person's **More actions** button works on touch screens, and Shift+F10 opens actions on a focused person card.
+
+Owners can compare two people under **Merge with another person** and choose who stays. The current merge supports compatible records. Use **History** to undo the latest supported action. The full editor plan includes further work on GEDCOM fact forms, relationship choices, conflicts, and undo when later work exists.

@@ -1,0 +1,126 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { personDetails, saveDetail, saveRelative } from '@/app/editor/actions';
+import type { Relationship } from '@/edit/relative';
+import type { Tree } from '@/domain/types';
+import PersonSearch from './PersonSearch';
+
+type Details = NonNullable<Awaited<ReturnType<typeof personDetails>>>;
+type Row = Details['rows'][number];
+
+export function DetailPanel({ id, family }: { id: string; family?: string }) {
+  const router = useRouter();
+  const [details, setDetails] = useState<Details | null>(null);
+  const [message, setMessage] = useState('');
+  const [draft, edit] = useState<Row | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void personDetails(id, family).then((value) => {
+      if (live) setDetails(value);
+    }).catch(() => { if (live) setMessage('Details could not be loaded.'); });
+    return () => { live = false; };
+  }, [id, family]);
+
+  function change(row: Row) { edit(row); setReveal(false); setMessage(''); }
+  const text = draft && ['NAME', 'SEX', 'NOTE'].includes(draft.tag);
+  async function save() {
+    if (!draft || !details?.token) return;
+    setBusy(true);
+    try {
+      const result = await saveDetail(id, family, details.token, text
+        ? { tag: draft.tag as 'NAME' | 'SEX' | 'NOTE', index: draft.index, value: draft.value }
+        : { tag: draft.tag, index: draft.index, date: draft.date, place: draft.place, reveal });
+      if (!result.ok) { setMessage(result.error); return; }
+      setDetails(await personDetails(id, family));
+      edit(null);
+      setMessage('Saved.');
+      router.refresh();
+    } catch { setMessage('The change could not be saved.'); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="editor-fields" aria-label={family ? 'Relationship details' : 'Person details'}>
+    <p role="status">{message || (!details ? 'Loading details…' : '')}</p>
+    {details && <ul>{details.rows.map((row) => <li key={row.index} dir="auto">
+      {row.label}{row.value && ' · ' + row.value}{row.date && ' · ' + row.date}{row.place && ' · ' + row.place}
+      {row.editable && <button type="button" onClick={() => change(row)}>Edit {row.label}</button>}
+    </li>)}</ul>}
+    {details?.token && !draft && <div className="editor-buttons">
+      {(family ? ['MARR', 'DIV', 'ENGA'] : ['NAME', 'BIRT', 'DEAT', 'BURI', 'CREM', 'NOTE']).map((tag) => {
+        const label = ({ MARR: 'marriage', DIV: 'divorce', ENGA: 'engagement', NAME: 'name', BIRT: 'birth', DEAT: 'death', BURI: 'burial', CREM: 'cremation', NOTE: 'note' } as Record<string, string>)[tag];
+        return <button type="button" key={tag} onClick={() => change({ index: -1, tag, label, value: '', date: '', place: '', editable: true })}>Add {label}</button>;
+      })}
+    </div>}
+    {draft && <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      {draft.tag === 'SEX' ? <label>Sex <select value={draft.value} onChange={(event) => edit({ ...draft, value: event.target.value })}>
+        <option value="M">Male</option><option value="F">Female</option><option value="X">Other</option><option value="U">Not known</option>
+      </select></label> : text ? <label>{draft.label}
+        <textarea required value={draft.value} onChange={(event) => edit({ ...draft, value: event.target.value })} />
+      </label> : <>
+        <label>Date <input value={draft.date} onChange={(event) => edit({ ...draft, date: event.target.value })} /></label>
+        <label>Place <input value={draft.place} onChange={(event) => edit({ ...draft, place: event.target.value })} /></label>
+      </>}
+      {['DEAT', 'BURI', 'CREM'].includes(draft.tag) && <label>
+        <input type="checkbox" checked={reveal} onChange={(event) => setReveal(event.target.checked)} />
+        Confirm that this may make the person’s details visible to view-only members
+      </label>}
+      <button disabled={busy}>Save</button> <button type="button" disabled={busy} onClick={() => edit(null)}>Cancel</button>
+    </form>}
+  </section>;
+}
+
+export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
+  tree?: Tree; anchor?: string; version: number; relationship?: Relationship; onSaved?: (id: string) => void;
+}) {
+  const router = useRouter();
+  const [relation, setRelation] = useState<Relationship>(relationship ?? 'sibling');
+  const [name, setName] = useState('');
+  const [family, setFamily] = useState('');
+  const [existing, setExisting] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const choices = tree && anchor ? [...tree.families.values()].filter((entry) =>
+    relation === 'parent' || relation === 'sibling'
+      ? entry.children.some((child) => child.personId === anchor)
+      : entry.partners.includes(anchor)) : [];
+
+  async function save(another: boolean) {
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await saveRelative({ anchor, relation, name, existing: existing || undefined, family: family || undefined }, version);
+      if (!result.ok) { setMessage(result.error); return; }
+      setName('');
+      setExisting('');
+      setMessage('Saved.');
+      if (!another) onSaved?.(result.value);
+      router.refresh();
+    } catch { setMessage('The person could not be saved.'); }
+    finally { setBusy(false); }
+  }
+
+  return <form className="editor-fields" onSubmit={(event) => { event.preventDefault(); void save(false); }}>
+    {anchor && <label>Relationship <select value={relation} onChange={(event) => {
+      setRelation(event.target.value as Relationship);
+      setFamily('');
+    }}><option value="sibling">Sibling</option><option value="parent">Parent</option><option value="spouse">Spouse</option><option value="child">Child</option></select></label>}
+    {choices.length > 0 && <label>Family <select value={family} onChange={(event) => setFamily(event.target.value)}>
+      <option value="">{relation === 'spouse' ? 'New family' : choices.length === 1 ? 'Use existing family' : 'Choose a family'}</option>
+      {choices.map((entry) => <option value={entry.id} key={entry.id}>
+        {entry.partners.map((id) => tree?.people.get(id)?.name).join(' and ') || 'Parents unknown'}
+        {' · '}{entry.children.length} children
+      </option>)}
+    </select></label>}
+    {existing ? <p>Link {tree?.people.get(existing)?.name} <button type="button" onClick={() => setExisting('')}>Clear</button></p> :
+      <label>Name <input required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} /></label>}
+    {anchor && <PersonSearch onSelect={setExisting} />}
+    <div><button disabled={busy}>Save</button>
+      {anchor && <button type="button" disabled={busy || (!name.trim() && !existing)} onClick={() => void save(true)}>Save and add another</button>}
+    </div>
+    <p role="status">{message}</p>
+  </form>;
+}

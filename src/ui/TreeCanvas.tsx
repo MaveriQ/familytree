@@ -4,6 +4,7 @@ import '@xyflow/react/dist/style.css';
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ReactFlow, ReactFlowProvider, ViewportPortal, useReactFlow, useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import type { Sex, Tree } from '@/domain/types';
+import { relationshipAt, type MenuTarget } from '@/edit/hit-test';
 import { BOX, type Layout } from '@/layout/types';
 
 const SEX_COLOUR: Record<Sex, string> = { male: '#d9eafa', female: '#f8dce9', other: '#ffffff', unknown: '#ffffff' };
@@ -13,6 +14,8 @@ interface Handlers {
   onSelect: (id: string) => void;
   onOpenFold: (key: string) => void;
   onOpenCouple?: (familyId: string) => void;
+  onMenu?: (target: MenuTarget, x: number, y: number, trigger: HTMLElement) => void;
+  onCloseMenu?: () => void;
 }
 const HandlersContext = createContext<Handlers>({ onSelect: () => {}, onOpenFold: () => {} });
 
@@ -34,6 +37,12 @@ function PersonNode({ data }: NodeProps) {
       title={d.name}
       aria-current={d.selected ? 'true' : undefined}
       onClick={() => h.onSelect(d.id)}
+      onKeyDown={(event) => {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        const box = event.currentTarget.getBoundingClientRect();
+        h.onMenu?.({ person: d.id }, box.left, box.bottom, event.currentTarget);
+      }}
     >
       <span className="name">{d.name}</span>
     </button>
@@ -53,7 +62,7 @@ function LabelNode({ data }: NodeProps) {
   const d = data as LabelData;
   const h = useContext(HandlersContext);
   return (
-    <button type="button" className={`tlabel nopan${d.related ? ' related' : ''}`} onClick={() => h.onOpenCouple?.(d.familyId)}>
+    <button type="button" className={`tlabel nopan${d.related ? ' related' : ''}`} data-family={d.familyId} onClick={() => h.onOpenCouple?.(d.familyId)}>
       {d.lines.length === 1 ? d.lines[0] : d.lines.map((l, i) => <span key={i}>{l}</span>)}
     </button>
   );
@@ -137,11 +146,14 @@ export interface TreeCanvasProps {
   onSelect: (id: string) => void;
   onOpenFold: (key: string) => void;
   onOpenCouple?: (familyId: string) => void;
+  onMenu?: (target: MenuTarget, x: number, y: number, trigger: HTMLElement) => void;
+  onCloseMenu?: () => void;
   /** The view is moved only when this changes. */
   viewKey: string;
 }
 
-function Inner({ tree, layout, selected, onSelect, onOpenFold, onOpenCouple, viewKey }: TreeCanvasProps): ReactNode {
+function Inner({ tree, layout, selected, onSelect, onOpenFold, onOpenCouple, onMenu, onCloseMenu, viewKey }: TreeCanvasProps): ReactNode {
+  const flow = useReactFlow();
   const nodes = useMemo<Node[]>(() => {
     const out: Node[] = [];
     const place = (id: string, type: string, x: number, y: number, w: number, h: number, data: object) =>
@@ -159,8 +171,22 @@ function Inner({ tree, layout, selected, onSelect, onOpenFold, onOpenCouple, vie
   }, [tree, layout, selected]);
 
   return (
-    <HandlersContext.Provider value={{ onSelect, onOpenFold, onOpenCouple }}>
+    <HandlersContext.Provider value={{ onSelect, onOpenFold, onOpenCouple, onMenu }}>
       <ReactFlow
+        onMoveStart={onCloseMenu}
+        onContextMenu={(event) => {
+          const origin = event.target;
+          if (!(origin instanceof HTMLElement) || origin.closest('input,textarea,.fold,.pill')) return;
+          const card = origin.closest<HTMLElement>('[data-person]');
+          const label = origin.closest<HTMLElement>('[data-family]');
+          const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+          const target = card?.dataset.person ? { person: card.dataset.person } :
+            label?.dataset.family ? { family: label.dataset.family } :
+            relationshipAt(layout, point.x, point.y, 7 / flow.getZoom());
+          if (!target || !onMenu) return;
+          event.preventDefault();
+          onMenu(target, event.clientX, event.clientY, card ?? label ?? origin);
+        }}
         nodes={nodes}
         edges={[]}
         nodeTypes={nodeTypes}

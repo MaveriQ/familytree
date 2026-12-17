@@ -4,6 +4,7 @@ import { Forbidden } from '@/server/errors';
 import { authMode } from '@/server/auth/mode';
 import AccountButton from './AccountButton';
 import Gate from './Gate';
+import PersonSearch from './editor/PersonSearch';
 import NavLinks from './NavLinks';
 
 /**
@@ -26,7 +27,7 @@ export default async function Shell({ current, title, children }: {
   }
   return (
     <div className="page">
-      <header className="bar"><h1>Family tree</h1><NavLinks can={can} current={current} /><div className="account"><AccountButton /></div></header>
+      <header className="bar"><h1>Family tree</h1><NavLinks can={can} current={current} /><PersonSearch /><div className="account"><AccountButton /></div></header>
       <main className="content"><h2>{title}</h2>{body}</main>
     </div>
   );

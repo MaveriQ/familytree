@@ -4,7 +4,7 @@ import type { Member } from '../access';
 import { Forbidden } from '../errors';
 
 export type Tx = Transaction<Database>;
-export interface ActionInfo { kind: 'import' | 'mark-deceased' | 'access'; summary: string | (() => string); importId?: number }
+export interface ActionInfo { kind: 'import' | 'mark-deceased' | 'access' | 'edit' | 'add' | 'undo' | 'merge' | 'remove'; summary: string | (() => string); importId?: number }
 /** The tree changed since the caller looked at it. */
 export class StaleError extends Error {
   constructor() { super('The tree changed after you looked at it.'); this.name = 'StaleError'; }

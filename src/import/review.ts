@@ -249,13 +249,16 @@ export function buildReview(existing: StoredTree, incoming: StoredTree, problems
 }
 
 /** Next free number with the file's letter. On an empty tree, the file's own ids are kept. Never an id a pointer already uses. */
-export function idAllocator(existing: StoredTree, incoming: StoredTree): IdAllocator {
-  const keep = isEmpty(existing);
-  const used = new Set<string>([...existing.people, ...existing.families, ...existing.records].map((x) => x.id));
+export function idAllocator(existing: StoredTree, incoming: StoredTree, reserved: readonly string[] = []): IdAllocator {
+  const keep = isEmpty(existing) && reserved.length === 0;
+  const used = new Set<string>([...reserved, ...[...existing.people, ...existing.families, ...existing.records].map((x) => x.id)]);
   const dangling = (n: Node) => { if (n.dangling && n.value) used.add(n.value.replace(/@/g, '')); n.children.forEach(dangling); };
   const all = (t: StoredTree) => [...t.header, ...t.people.flatMap((p) => p.units), ...t.families.flatMap((f) => f.units), ...t.records.flatMap((r) => r.units)];
   [existing, incoming].forEach((t) => all(t).forEach((u) => dangling(u.node)));
-  for (const t of [existing, incoming]) for (const f of t.families) for (const l of [...f.partners, ...f.children]) [...l.onFamily, ...l.onPerson].forEach(dangling);
+  for (const t of [existing, incoming]) for (const f of t.families) for (const l of [...f.partners, ...f.children]) {
+    [...l.onFamily, ...l.onPerson].forEach(dangling);
+    if ('pedi' in l && l.pedi) dangling(l.pedi);
+  }
   const memo = new Map<string, string>();
   return (_kind, xref) => {
     const had = memo.get(xref);

@@ -1,6 +1,6 @@
 import type { BrowserContext } from '@playwright/test';
 
-const ORIGIN = 'http://127.0.0.1:3100';
+import { E2E_ORIGIN as ORIGIN } from './origin';
 const MEMBERS = { owner: 'test-owner', editor: 'test-editor', viewer: 'test-viewer' } as const;
 
 /**

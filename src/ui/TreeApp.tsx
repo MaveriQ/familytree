@@ -6,8 +6,13 @@ import type { Check } from '@/domain/checks';
 import { birthFamily, familiesAsChild, fromData } from '@/domain/tree';
 import type { Tree, TreeData } from '@/domain/types';
 import { layoutFocus } from '@/layout/focus';
+import type { MenuTarget } from '@/edit/hit-test';
 import type { Layout } from '@/layout/types';
 import { layoutWhole } from '@/layout/whole';
+import { AddPerson, DetailPanel } from './editor/EditPanel';
+import RemovalPanel from './editor/RemovalPanel';
+import MergePanel from './editor/MergePanel';
+import PersonSearch from './editor/PersonSearch';
 import NavLinks from './NavLinks';
 import PersonPanel from './PersonPanel';
 import TreeCanvas from './TreeCanvas';
@@ -62,7 +67,7 @@ const store = (key: string, value: string | null) => {
   window.dispatchEvent(new Event('familytree-storage'));
 };
 
-export default function TreeApp({ data, start, checks: problems, storeKey, can, notice, account }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode }) {
+export default function TreeApp({ data, start, checks: problems, storeKey, can, notice, account, requestedPerson, version }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode; requestedPerson?: string; version: number }) {
   const baseTree = useMemo(() => fromData(data), [data]);
   const meKey = `familytree.me.${storeKey}`;
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -70,7 +75,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
   const me = savedMe && baseTree.people.has(savedMe) ? savedMe : null; // ignored if they aren't in this file
   const tree = baseTree;
   const [picked, setPicked] = useState<string | null>(null);
-  const selected = picked && baseTree.people.has(picked) ? picked : me ?? start;
+  const selected = picked && baseTree.people.has(picked) ? picked : requestedPerson && baseTree.people.has(requestedPerson) ? requestedPerson : me ?? start;
   const [mode, setMode] = useState<Mode>('around');
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const [explain, setExplain] = useState<string | null>(null);
@@ -110,6 +115,35 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
   const openFold = useCallback((key: string) => setOpened((s) => new Set(s).add(key)), []);
   const openCouple = useCallback((familyId: string) => { setExplain(familyId); setPanelOpen(true); }, []);
 
+  const [menu, setMenu] = useState<{ target: MenuTarget; x: number; y: number; trigger: HTMLElement } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [openEditor, setOpenEditor] = useState<{ person: string; section: 'details' | 'add' } | null>(null);
+  const [familyDetail, setFamilyDetail] = useState<{ family: string; person: string; child?: string } | null>(null);
+  function closeMenu(restore = false) {
+    if (restore) menu?.trigger.focus();
+    setMenu(null);
+  }
+  function openMenu(target: MenuTarget, x: number, y: number, trigger: HTMLElement) {
+    setMenu({ target, x, y, trigger });
+  }
+  useEffect(() => {
+    if (!menu) return;
+    menuRef.current?.querySelector('button')?.focus();
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setMenu(null);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [menu]);
+  function showFamily(familyId: string, child?: string) {
+    const family = tree.families.get(familyId);
+    const person = child ?? family?.partners[0] ?? family?.children[0]?.personId;
+    if (!person) return;
+    setFamilyDetail({ family: familyId, person, child });
+    openCouple(familyId);
+    closeMenu(true);
+  }
+
   const wholeReady = whole && whole.tree === tree ? whole.layout : null;
 
   return (
@@ -117,6 +151,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
       <header className="bar" ref={barRef}>
         <h1>Family tree</h1>
         <NavLinks can={can} current="tree" />
+        <PersonSearch onSelect={select} />
         <div className="seg" role="group" aria-label="View">
           <button type="button" aria-pressed={mode === 'around'} onClick={() => setMode('around')}>Around a person</button>
           <button type="button" aria-pressed={mode === 'whole'} onClick={() => setMode('whole')}>Whole tree</button>
@@ -147,12 +182,12 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
               selected={selected}
               onSelect={select}
               onOpenFold={openFold}
-              onOpenCouple={openCouple}
+              onOpenCouple={openCouple} onMenu={openMenu} onCloseMenu={() => closeMenu()}
               viewKey={`around:${selected}:${[...opened].join('|')}`}
             />
           )}
           {mounted && mode === 'whole' && wholeReady && (
-            <TreeCanvas key="whole" tree={tree} layout={wholeReady} selected={selected} onSelect={select} onOpenFold={openFold} onOpenCouple={openCouple} viewKey="whole" />
+            <TreeCanvas key="whole" tree={tree} layout={wholeReady} selected={selected} onSelect={select} onOpenFold={openFold} onOpenCouple={openCouple} onMenu={openMenu} onCloseMenu={() => closeMenu()} viewKey="whole" />
           )}
           {mode === 'whole' && !wholeReady && (
             <div className="loading">{wholeFailed ? "The whole tree couldn't be drawn. Try Around a person instead." : 'Laying out the whole tree…'}</div>
@@ -160,10 +195,64 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
         </div>
         <aside ref={panelRef} className={`panel${panelOpen ? ' open' : ''}`} data-testid="panel">
           <PersonPanel tree={tree} personId={selected} me={me} onSelect={select} onSetMe={setMe} onHeadingClick={() => setPanelOpen((v) => !v)} open={panelOpen}>
+            <button type="button" onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              openMenu({ person: selected }, box.left, box.bottom, event.currentTarget);
+            }}>More actions</button>
+            <details key={'details-' + selected} open={openEditor?.person === selected && openEditor.section === 'details' ? true : undefined}><summary>Details and facts</summary>
+              <DetailPanel id={selected} />
+            </details>
+            {can.includes('edit') && <details key={'add-' + selected} open={openEditor?.person === selected && openEditor.section === 'add' ? true : undefined}><summary>+ Add relative</summary>
+              <AddPerson tree={tree} anchor={selected} version={version} onSaved={select} />
+            </details>}
+            {can.includes('merge') && <details key={'merge-' + selected}><summary>Merge with another person</summary>
+              <MergePanel person={selected} />
+            </details>}
+            {familyDetail && <details open key={familyDetail.family}>
+              <summary>Relationship details</summary>
+              <DetailPanel id={familyDetail.person} family={familyDetail.family} />
+              {can.includes('edit') && familyDetail.child && <RemovalPanel key={familyDetail.child}
+                target={{ person: familyDetail.child, family: familyDetail.family, link: 'child' }} />}
+            </details>}
+            {can.includes('edit') && <details key={'remove-' + selected}><summary>Delete person…</summary>
+              <RemovalPanel target={{ person: selected }} />
+            </details>}
             {explain && <Explanation tree={tree} familyId={explain} />}
           </PersonPanel>
         </aside>
       </div>
+      {menu && <div className="tree-menu" ref={menuRef} role="group" aria-label="Tree actions"
+        style={{ left: Math.max(4, Math.min(menu.x, window.innerWidth - 230)), top: Math.max(4, Math.min(menu.y, window.innerHeight * 0.55 - 8)) }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') closeMenu(true);
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            const buttons = [...event.currentTarget.querySelectorAll('button')];
+            const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+            buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus();
+            event.preventDefault();
+          }
+        }}>
+        {'person' in menu.target ? (() => {
+          const id = menu.target.person;
+          return <>
+            <strong dir="auto">{tree.people.get(id)?.name}</strong>
+            <button type="button" onClick={() => { select(id); setPanelOpen(true); closeMenu(true); }}>View details</button>
+            {can.includes('edit') && <>
+              <button type="button" onClick={() => { select(id); setPanelOpen(true); setOpenEditor({ person: id, section: 'details' }); closeMenu(true); }}>Edit details</button>
+              <button type="button" onClick={() => { select(id); setPanelOpen(true); setOpenEditor({ person: id, section: 'add' }); closeMenu(true); }}>Add relative</button>
+            </>}
+            <button type="button" onClick={() => { store(meKey, me === id ? null : id); select(id); closeMenu(true); }}>
+              {me === id ? 'Clear This is me' : 'This is me'}
+            </button>
+          </>;
+        })() : ('candidates' in menu.target ? menu.target.candidates : [menu.target]).map(({ family, child }) => {
+          const names = tree.families.get(family)?.partners.map((id) => tree.people.get(id)?.name).filter(Boolean).join(' and ');
+          return <button key={family + '/' + (child ?? '')} type="button" dir="auto" onClick={() => showFamily(family, child)}>
+            {child ? tree.people.get(child)?.name + ' · ' : ''}{names || 'Family with unknown parents'}
+          </button>;
+        })}
+        <button type="button" onClick={() => closeMenu(true)}>Close</button>
+      </div>}
     </div>
   );
 }

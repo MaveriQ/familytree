@@ -73,7 +73,10 @@ export async function applyPendingImport(d: Kysely<Database>, member: Member, id
   try {
     return await withAction(d, member, { kind: 'import', summary: `Imported ${row.file_name}`, importId: id }, async (tx, actionId) => {
       const existing = await loadStored(tx);
-      const after = applyImport(existing, incoming, decisions, idAllocator(existing, incoming));
+      const historical = await tx.selectFrom('changes').select('row_key').distinct()
+        .where('table_name', 'in', ['people', 'families', 'records']).execute();
+      const reserved = historical.flatMap(({ row_key }) => typeof row_key.id === 'string' ? [row_key.id] : []);
+      const after = applyImport(existing, incoming, decisions, idAllocator(existing, incoming, reserved));
       await saveStored(tx, existing, after);
       const n = after.people.length - existing.people.length;
       const m = Object.values(decisions.details).filter((c) => c !== 'skip').length;
