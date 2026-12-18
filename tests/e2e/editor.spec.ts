@@ -74,7 +74,7 @@ test('adding a sibling closes the relationship panel for the previous selection'
   await expect(panel.getByText('Relationship details', { exact: true })).toHaveCount(0);
 });
 
-test('a person added with the name only can have sex set later', async ({ page }) => {
+test('Add a fact can add and edit a person’s sex', async ({ page }) => {
   await page.goto('/');
   const panel = page.getByTestId('panel');
   await panel.getByText('+ Add relative', { exact: true }).click();
@@ -83,8 +83,15 @@ test('a person added with the name only can have sex set later', async ({ page }
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Name Only Example' })).toBeVisible();
   await panel.getByText('Details and facts', { exact: true }).click();
-  await panel.getByRole('button', { name: 'Set sex', exact: true }).click();
+  const addFact = panel.getByRole('combobox', { name: 'Add a fact', exact: true });
+  await addFact.selectOption({ label: 'Sex' });
   await panel.getByRole('combobox', { name: 'Sex', exact: true }).selectOption({ label: 'Female' });
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.getByRole('definition').filter({ hasText: /^Female$/ })).toBeVisible();
+  await addFact.selectOption({ label: 'Sex' });
+  await expect(panel.getByRole('combobox', { name: 'Sex', exact: true })).toHaveValue('F');
+  await panel.getByRole('combobox', { name: 'Sex', exact: true }).selectOption({ label: 'Other' });
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel.getByRole('definition').filter({ hasText: /^Other$/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Edit Sex', exact: true })).toHaveCount(1);
 });

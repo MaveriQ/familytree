@@ -103,14 +103,18 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
         const label = ({ MARR: 'marriage', DIV: 'divorce', ENGA: 'engagement', NAME: 'name', BIRT: 'birth', DEAT: 'death', BURI: 'burial', CREM: 'cremation', NOTE: 'note' } as Record<string, string>)[tag];
         return <button type="button" key={tag} onClick={() => change({ index: -1, tag, label, value: '', date: '', place: '', editable: true, classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 })}>Add {label}</button>;
       })}
-      {!family && !details.rows.some((row) => row.tag === 'SEX') && <button type="button" onClick={() =>
-        change({ index: -1, tag: 'SEX', label: 'Sex', value: 'U', date: '', place: '', editable: true,
-          classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 })
-      }>Set sex</button>}
       <label>Add a fact <select value="" onChange={(event) => {
-        const fact = availableFacts(!!family).find(([tag]) => tag === event.target.value);
+        const tag = event.target.value;
+        if (tag === 'SEX' && !family) {
+          const existing = details.rows.find((row) => row.tag === 'SEX');
+          change(existing ?? { index: -1, tag, label: 'Sex', value: 'U', date: '', place: '', editable: true,
+            classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 });
+          return;
+        }
+        const fact = availableFacts(!!family).find(([code]) => code === tag);
         if (fact) change({ index: -1, tag: fact[0], label: fact[1], value: '', date: '', place: '', editable: true, classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 });
       }}><option value="">Choose a fact</option>
+        {!family && <option value="SEX">Sex</option>}
         {availableFacts(!!family).map(([tag, label]) => <option key={tag} value={tag}>{label}</option>)}
       </select></label>
     </div>}
