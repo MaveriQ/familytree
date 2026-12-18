@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { personDetails, saveDetail, savePersonStatus, saveRelative } from '@/app/editor/actions';
 import { availableFacts, factPayload } from '@/edit/facts';
@@ -145,6 +145,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
   tree?: Tree; anchor?: string; version: number; relationship?: Relationship; onSaved?: (id: string) => void;
 }) {
   const router = useRouter();
+  const attempt = useRef<{ content: string; id: string } | null>(null);
   const [relation, setRelation] = useState<Relationship>(relationship ?? 'sibling');
   const [name, setName] = useState('');
   const [family, setFamily] = useState('');
@@ -166,11 +167,16 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
     setBusy(true);
     setMessage('');
     try {
-      const result = await saveRelative({ anchor, relation, name, existing: existing || undefined, family: family && family !== 'unknown' ? family : undefined,
+      const input = { anchor, relation, name, existing: existing || undefined,
+        family: family && family !== 'unknown' ? family : undefined,
         otherParentUnknown: family === 'unknown',
         childrenToInclude: parentFamily?.children.filter((child) => !excludedSiblings.includes(child.personId)).map((child) => child.personId),
-        parentLink: parentLink || undefined, marriage, separatePerson }, version);
+        parentLink: parentLink || undefined, marriage, separatePerson };
+      const content = JSON.stringify(input);
+      if (attempt.current?.content !== content) attempt.current = { content, id: crypto.randomUUID() };
+      const result = await saveRelative({ ...input, requestId: attempt.current.id }, version);
       if (!result.ok) { setMessage(result.error); return; }
+      attempt.current = null;
       setName('');
       setExisting('');
       setSeparatePerson(false);

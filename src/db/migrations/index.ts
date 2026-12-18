@@ -5,8 +5,9 @@ import { migration0001 } from './0001_tree';
 import { migration0002 } from './0002_access';
 
 import { migration0003 } from './0003_undo';
+import { migration0004 } from './0004_editor_requests';
 
-export const migrations: Record<string, Migration> = { '0001_tree': migration0001, '0002_access': migration0002, '0003_undo': migration0003 };
+export const migrations: Record<string, Migration> = { '0001_tree': migration0001, '0002_access': migration0002, '0003_undo': migration0003, '0004_editor_requests': migration0004 };
 
 export async function migrate(d: Kysely<Database>): Promise<void> {
   const migrator = new Migrator({ db: d, provider: { getMigrations: async () => migrations } });

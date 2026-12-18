@@ -12,13 +12,13 @@ import type { Node, Unit } from '@/gedcom/node';
 import { accessFor, type Member } from '../access';
 import { AccessError, Forbidden } from '../errors';
 import { storedFor } from '../redact';
-import { readSnapshot, StaleError, withAction, type Tx } from './action';
+import { latestActionId, readSnapshot, StaleError, withAction, type Tx } from './action';
 import { assertCan, loadStored, saveStored } from './tree';
 
 const unit = (tag: string, value: string): Unit => ({ dialect: '7.0', node: { tag, value, children: [] } });
 const idFor = (prefix: string) => prefix + randomUUID().replaceAll('-', '').slice(0, 19);
 type TextField = { tag: 'NAME' | 'SEX' | 'NOTE'; index: number; value: string };
-type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; childrenToInclude?: string[]; marriage?: 'married' | 'not-married' | 'not-stated' };
+type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; childrenToInclude?: string[]; requestId?: string; marriage?: 'married' | 'not-married' | 'not-stated' };
 
 export function detailDigest(units: Unit[]) {
   return createHash('sha256').update(JSON.stringify(units)).digest('hex');
@@ -193,6 +193,10 @@ export async function patchDetail(db: Kysely<Database>, member: Member, id: stri
   });
 }
 
+class PreviouslySaved extends Error {
+  constructor(readonly personId: string) { super(); }
+}
+
 export async function addRelative(db: Kysely<Database>, member: Member, input: Add, version: number) {
   requireEdit(member);
   if (!input || !Number.isSafeInteger(version) || version < 0 ||
@@ -202,96 +206,126 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
       (input.marriage !== undefined && !['married', 'not-married', 'not-stated'].includes(input.marriage)) ||
       (input.anchor && !['parent', 'child', 'sibling', 'spouse'].includes(input.relation ?? '')) ||
       (!input.existing && (!validText(input.name, 200) || /[\r\n]/.test(input.name)))) throw new AccessError('Enter a valid name and relationship.');
-  return withAction(db, member, { kind: 'add', summary: 'Added or linked a relative' }, async (tx) => {
-    const before = await loadStored(tx);
-    const next = structuredClone(before);
-    const anchor = next.people.find((p) => p.id === input.anchor);
-    const existing = next.people.find((p) => p.id === input.existing);
-    if ((input.anchor && !anchor) || (input.existing && !existing)) throw new AccessError('That person is no longer available.');
-    if (!anchor && next.people.length) throw new AccessError('Choose a person to link.');
-    const id = existing?.id ?? idFor('I');
-    if (id === anchor?.id) throw new AccessError('Choose a different person.');
-    if (!existing && input.separatePerson !== true && next.people.some((entry) => {
-      const person = personOf(entry);
-      const comparable = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-      return [person.name, ...person.otherNames].some((name) => comparable(name) === comparable(input.name!));
-    })) throw new AccessError('A person already uses that name. Find and link them, or confirm this is a different person.');
-    if (!existing) next.people.push({ id, placeholder: false, units: [unit('NAME', input.name!.trim())] });
-    if (anchor) {
-      const parentFamilies = childrenIn(next, anchor.id);
-      const partnerFamilies = next.families.filter((f) => f.partners.some((p) => p.personId === anchor.id));
-      const choices = input.relation === 'parent' || input.relation === 'sibling' ? parentFamilies : partnerFamilies;
-      let family = input.family ? choices.find((f) => f.id === input.family) : undefined;
-      if (input.family && !family) throw new AccessError('Choose a family linked to this person.');
-      if (input.otherParentUnknown === true && input.relation === 'child') {
-        if (input.family) throw new AccessError('Choose either an existing family or an unknown other parent.');
-        const single = choices.filter((entry) => entry.partners.length === 1);
-        if (single.length > 1) throw new AccessError('Choose which one-parent family to use.');
-        family = single[0];
-      } else if (!family && input.relation !== 'spouse') {
-        if (choices.length > 1) throw new AccessError('Choose which family to use.');
-        family = choices[0];
-      }
-      if (input.relation === 'spouse' && !family) {
-        if (partnerFamilies.some((f) => f.partners.some((p) => p.personId === id))) throw new AccessError('These people already share a family.');
-      }
-      if (input.relation === 'parent' && family && input.childrenToInclude !== undefined) {
-        const included = new Set(input.childrenToInclude);
-        if (!included.has(anchor.id) || [...included].some((childId) => !family!.children.some((child) => child.personId === childId))) {
-          throw new AccessError('Choose the children who should share the new parent.');
+  const requestId = input.requestId;
+  if (requestId !== undefined && (typeof requestId !== 'string' ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestId))) throw new AccessError('Start a new relative form.');
+  const inputHash = createHash('sha256').update(JSON.stringify([
+    input.anchor, input.relation, input.name, input.existing, input.family, input.separatePerson,
+    input.parentLink, input.otherParentUnknown, input.childrenToInclude, input.marriage,
+  ])).digest('hex');
+  try {
+    return await withAction(db, member, { kind: 'add', summary: 'Added or linked a relative' }, async (tx, actionId) => {
+      const before = await loadStored(tx);
+      const next = structuredClone(before);
+      const anchor = next.people.find((p) => p.id === input.anchor);
+      const existing = next.people.find((p) => p.id === input.existing);
+      if ((input.anchor && !anchor) || (input.existing && !existing)) throw new AccessError('That person is no longer available.');
+      if (!anchor && next.people.length) throw new AccessError('Choose a person to link.');
+      const id = existing?.id ?? idFor('I');
+      if (id === anchor?.id) throw new AccessError('Choose a different person.');
+      if (!existing && input.separatePerson !== true && next.people.some((entry) => {
+        const person = personOf(entry);
+        const comparable = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+        return [person.name, ...person.otherNames].some((name) => comparable(name) === comparable(input.name!));
+      })) throw new AccessError('A person already uses that name. Find and link them, or confirm this is a different person.');
+      if (!existing) next.people.push({ id, placeholder: false, units: [unit('NAME', input.name!.trim())] });
+      if (anchor) {
+        const parentFamilies = childrenIn(next, anchor.id);
+        const partnerFamilies = next.families.filter((f) => f.partners.some((p) => p.personId === anchor.id));
+        const choices = input.relation === 'parent' || input.relation === 'sibling' ? parentFamilies : partnerFamilies;
+        let family = input.family ? choices.find((f) => f.id === input.family) : undefined;
+        if (input.family && !family) throw new AccessError('Choose a family linked to this person.');
+        if (input.otherParentUnknown === true && input.relation === 'child') {
+          if (input.family) throw new AccessError('Choose either an existing family or an unknown other parent.');
+          const single = choices.filter((entry) => entry.partners.length === 1);
+          if (single.length > 1) throw new AccessError('Choose which one-parent family to use.');
+          family = single[0];
+        } else if (!family && input.relation !== 'spouse') {
+          if (choices.length > 1) throw new AccessError('Choose which family to use.');
+          family = choices[0];
         }
-        if (included.size < family.children.length) {
-          const moved = family.children.filter((child) => included.has(child.personId));
-          if (moved.some((child) => child.onFamily.length || child.onPerson.length || child.pedi?.children.length) ||
-            next.people.some((person) => included.has(person.id) && person.units.some(({ node }) =>
-              node.tag === 'ADOP' && node.children.some((child) => child.tag === 'FAMC' && child.ref === family!.id)))) {
-            throw new AccessError('A child link has supporting details. Review the existing records before splitting this family.');
+        if (input.relation === 'spouse' && !family) {
+          if (partnerFamilies.some((f) => f.partners.some((p) => p.personId === id))) throw new AccessError('These people already share a family.');
+        }
+        if (input.relation === 'parent' && family && input.childrenToInclude !== undefined) {
+          const included = new Set(input.childrenToInclude);
+          if (!included.has(anchor.id) || [...included].some((childId) => !family!.children.some((child) => child.personId === childId))) {
+            throw new AccessError('Choose the children who should share the new parent.');
           }
-          const retainedParents = family.partners.map((partner) => ({ ...partner, onPerson: [], onFamily: [] }));
-          family.children = family.children.filter((child) => !included.has(child.personId));
-          family = { id: idFor('F'), partners: retainedParents, children: moved, units: [] };
+          if (included.size < family.children.length) {
+            const moved = family.children.filter((child) => included.has(child.personId));
+            if (moved.some((child) => child.onFamily.length || child.onPerson.length || child.pedi?.children.length) ||
+              next.people.some((person) => included.has(person.id) && person.units.some(({ node }) =>
+                node.tag === 'ADOP' && node.children.some((child) => child.tag === 'FAMC' && child.ref === family!.id)))) {
+              throw new AccessError('A child link has supporting details. Review the existing records before splitting this family.');
+            }
+            const retainedParents = family.partners.map((partner) => ({ ...partner, onPerson: [], onFamily: [] }));
+            family.children = family.children.filter((child) => !included.has(child.personId));
+            family = { id: idFor('F'), partners: retainedParents, children: moved, units: [] };
+            next.families.push(family);
+          }
+        }
+        if (!family) {
+          family = { id: idFor('F'), partners: [], children: [], units: [] };
           next.families.push(family);
         }
-      }
-      if (!family) {
-        family = { id: idFor('F'), partners: [], children: [], units: [] };
-        next.families.push(family);
-      }
-      const addPartner = (personId: string) => {
-        if (family.partners.some((p) => p.personId === personId)) return;
-        if (family.partners.length >= 2) throw new AccessError('This family already has two parents or partners.');
-        if (family.children.some((c) => introducesCycle(next, personId, c.personId))) throw new AccessError('That link would create an ancestry loop.');
-        family.partners.push({ personId, tag: family.partners.some((p) => p.tag === 'HUSB') ? 'WIFE' : 'HUSB', dialect: '7.0', onFamily: [], onPerson: [] });
-      };
-      const addChild = (personId: string, link: ParentLink = 'not-stated') => {
-        if (family.children.some((c) => c.personId === personId)) return;
-        if (link === 'birth' || link === 'not-stated') {
-          const recorded = childrenIn(next, personId).some((f) => f.partners.length && f.children.some((entry) =>
-            entry.personId === personId && (entry.link === 'birth' || entry.link === 'not-stated')));
-          if (recorded) throw new AccessError('This person already has a possible birth family. Choose adoption or fostering, or correct the existing link.');
-        }
-        if (family.partners.some((p) => introducesCycle(next, p.personId, personId))) throw new AccessError('That link would create an ancestry loop.');
-        family.children.push(childLink(personId, link));
-      };
-      if (input.relation === 'sibling' || input.relation === 'parent') {
-        if (!family.children.some((c) => c.personId === anchor.id)) addChild(anchor.id, input.relation === 'parent' ? input.parentLink : undefined);
-        if (input.relation === 'parent') addPartner(id);
-        else addChild(id, input.parentLink ?? family.children.find((c) => c.personId === anchor.id)?.link);
-      } else {
-        addPartner(anchor.id);
-        if (input.relation === 'child') addChild(id, input.parentLink);
-        if (input.relation === 'spouse') {
-          addPartner(id);
-          if (!family.units.some((u) => u.node.tag === 'MARR' || (u.node.tag === 'NO' && u.node.value === 'MARR'))) {
-            if (input.marriage === 'not-married') family.units.push(unit('NO', 'MARR'));
-            else if (input.marriage !== 'not-stated') family.units.push(unit('MARR', 'Y'));
+        const addPartner = (personId: string) => {
+          if (family.partners.some((p) => p.personId === personId)) return;
+          if (family.partners.length >= 2) throw new AccessError('This family already has two parents or partners.');
+          if (family.children.some((c) => introducesCycle(next, personId, c.personId))) throw new AccessError('That link would create an ancestry loop.');
+          family.partners.push({ personId, tag: family.partners.some((p) => p.tag === 'HUSB') ? 'WIFE' : 'HUSB', dialect: '7.0', onFamily: [], onPerson: [] });
+        };
+        const addChild = (personId: string, link: ParentLink = 'not-stated') => {
+          if (family.children.some((c) => c.personId === personId)) return;
+          if (link === 'birth' || link === 'not-stated') {
+            const recorded = childrenIn(next, personId).some((f) => f.partners.length && f.children.some((entry) =>
+              entry.personId === personId && (entry.link === 'birth' || entry.link === 'not-stated')));
+            if (recorded) throw new AccessError('This person already has a possible birth family. Choose adoption or fostering, or correct the existing link.');
+          }
+          if (family.partners.some((p) => introducesCycle(next, p.personId, personId))) throw new AccessError('That link would create an ancestry loop.');
+          family.children.push(childLink(personId, link));
+        };
+        if (input.relation === 'sibling' || input.relation === 'parent') {
+          if (!family.children.some((c) => c.personId === anchor.id)) addChild(anchor.id, input.relation === 'parent' ? input.parentLink : undefined);
+          if (input.relation === 'parent') addPartner(id);
+          else addChild(id, input.parentLink ?? family.children.find((c) => c.personId === anchor.id)?.link);
+        } else {
+          addPartner(anchor.id);
+          if (input.relation === 'child') addChild(id, input.parentLink);
+          if (input.relation === 'spouse') {
+            addPartner(id);
+            if (!family.units.some((u) => u.node.tag === 'MARR' || (u.node.tag === 'NO' && u.node.value === 'MARR'))) {
+              if (input.marriage === 'not-married') family.units.push(unit('NO', 'MARR'));
+              else if (input.marriage !== 'not-stated') family.units.push(unit('MARR', 'Y'));
+            }
           }
         }
       }
-    }
-    await saveStored(tx, before, next);
-    return id;
-  }, { basedOn: version });
+      await saveStored(tx, before, next);
+      if (requestId) await tx.insertInto('editor_requests').values({
+        member_id: member.id, request_id: requestId, revision: member.revision!, input_hash: inputHash,
+        person_id: id, action_id: actionId,
+      }).execute();
+      return id;
+    }, { check: async (tx) => {
+      if (requestId) {
+        const saved = await tx.selectFrom('editor_requests').select(['revision', 'input_hash', 'person_id'])
+          .where('member_id', '=', member.id).where('request_id', '=', requestId).executeTakeFirst();
+        if (saved) {
+          if (saved.revision !== member.revision || saved.input_hash !== inputHash) {
+            throw new AccessError('That save request was already used. Start a new relative form.');
+          }
+          const exists = await tx.selectFrom('people').select('id').where('id', '=', saved.person_id).executeTakeFirst();
+          if (!exists) throw new AccessError('This save was already applied and the person is no longer in the tree.');
+          throw new PreviouslySaved(saved.person_id);
+        }
+      }
+      if (version !== await latestActionId(tx)) throw new StaleError();
+    } });
+  } catch (error) {
+    if (error instanceof PreviouslySaved) return error.personId;
+    throw error;
+  }
 }
 
 export async function setStartingPerson(db: Kysely<Database>, member: Member, id: string) {

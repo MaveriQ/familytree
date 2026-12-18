@@ -35,6 +35,9 @@ export interface Database {
     id: Generated<number>; action_id: number; table_name: string;
     row_key: ColumnType<Record<string, unknown>, string, string>; before: ColumnType<Record<string, unknown> | null, string | null, string | null>; after: ColumnType<Record<string, unknown> | null, string | null, string | null>;
   };
+  editor_requests: {
+    member_id: string; request_id: string; revision: number; input_hash: string; person_id: string; action_id: number | null;
+  };
   imports: {
     id: Generated<number>; member_id: string; uploaded_at: Generated<Date>; file_name: string;
     bytes: Buffer; sha256: string; version: string; status: 'pending' | 'applied';

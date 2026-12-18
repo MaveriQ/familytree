@@ -104,3 +104,17 @@ test('an owner can consolidate two existing records for the same partners withou
   await undoLatest(db, actor, await latestActionId(db));
   expect(await loadStored(db)).toEqual(before);
 });
+
+test('a simultaneous retry returns the original relative and a changed payload is refused', async () => {
+  const db = await migratedEmptyDb();
+  const parent = await addRelative(db, actor, { name: 'Parent Example' }, 0);
+  const version = await latestActionId(db);
+  const input = {
+    anchor: parent, relation: 'child' as const, name: 'Child Example', requestId: '335e8bed-de9e-4104-be39-babf68fd5416',
+  };
+  const [first, retry] = await Promise.all([addRelative(db, actor, input, version), addRelative(db, actor, input, version)]);
+  expect(first).toBe(retry);
+  expect((await loadStored(db)).people).toHaveLength(2);
+  expect(await db.selectFrom('editor_requests').select('person_id').execute()).toEqual([{ person_id: first }]);
+  await expect(addRelative(db, actor, { ...input, name: 'Different Example' }, await latestActionId(db))).rejects.toThrow(/already used/);
+});
