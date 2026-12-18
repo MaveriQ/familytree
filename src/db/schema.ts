@@ -30,7 +30,7 @@ export interface Database {
     on_family: Json; on_person: Json; dialect: string;
   };
   records: { id: string; seq: Generated<number>; tag: string; value: string | null; units: Json; dialect: string; deleted_at: Date | null };
-  actions: { id: Generated<number>; member_id: string; at: Generated<Date>; kind: string; summary: string; import_id: number | null };
+  actions: { id: Generated<number>; member_id: string; at: Generated<Date>; kind: string; summary: string; import_id: number | null; undo_of: Opt<number | null> };
   changes: {
     id: Generated<number>; action_id: number; table_name: string;
     row_key: ColumnType<Record<string, unknown>, string, string>; before: ColumnType<Record<string, unknown> | null, string | null, string | null>; after: ColumnType<Record<string, unknown> | null, string | null, string | null>;

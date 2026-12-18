@@ -27,3 +27,9 @@ export function childrenIn(tree: StoredTree, id: string): StoredFamily[] {
 export const childLink = (personId: string, link: ParentLink): ChildLink => ({
   personId, link, dialect: '7.0', onFamily: [], onPerson: [],
 });
+
+export const PARENT_LINKS: readonly ParentLink[] = ['not-stated', 'birth', 'adopted', 'foster'];
+
+export const PARENT_LINK_LABELS: Record<ParentLink, string> = {
+  'not-stated': 'Not stated', birth: 'Birth', adopted: 'Adopted', foster: 'Foster',
+};

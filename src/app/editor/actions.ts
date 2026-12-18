@@ -1,13 +1,14 @@
 'use server';
 
-import { addRelative, detailsFor, patchDetail, setPersonStatus, setStartingPerson } from '@/server/dal/editor';
+import { addRelative, DetailConflict, detailsFor, patchDetail, setPersonStatus, setStartingPerson } from '@/server/dal/editor';
 import { AccessError, Forbidden } from '@/server/errors';
 import { StaleError } from '@/server/dal/action';
+import { changeParentLink } from '@/server/dal/family';
 import { findPeople } from '@/server/dal/search';
 import { mergePerson, reviewPersonMerge } from '@/server/dal/merge';
 import { removeFromTree, reviewRemoval } from '@/server/dal/remove';
 import type { Removal } from '@/edit/remove';
-import { undoLatest } from '@/server/dal/undo';
+import { applyUndo, reviewUndo } from '@/server/dal/undo';
 import { asMember } from '@/server/dal/session';
 
 export async function searchPeople(query: string, page = 0) {
@@ -27,16 +28,25 @@ async function mutation<T>(work: () => Promise<T>) {
   }
 }
 
-export async function saveDetail(id: string, family: string | undefined, token: string, patch: Parameters<typeof patchDetail>[5]) {
-  return mutation(() => asMember((db, member) => patchDetail(db, member, id, family, token, patch)));
+export async function saveDetail(id: string, family: string | undefined, token: string, patch: Parameters<typeof patchDetail>[5], resolveToken?: string) {
+  return mutation(async () => {
+    try {
+      await asMember((db, member) => patchDetail(db, member, id, family, token, patch, resolveToken));
+      return { conflict: null };
+    } catch (error) {
+      if (error instanceof DetailConflict) return {
+        conflict: {
+          token: error.currentToken,
+          fields: error.fields.map((field) => ({ path: field.path, initial: field.saved, current: field.current, proposed: field.before })),
+        },
+      };
+      throw error;
+    }
+  });
 }
 
 export async function saveRelative(input: Parameters<typeof addRelative>[2], version: number) {
   return mutation(() => asMember((db, member) => addRelative(db, member, input, version)));
-}
-
-export async function reverseLatestEdit(id: number) {
-  return mutation(() => asMember((db, member) => undoLatest(db, member, id)));
 }
 
 export async function previewMerge(survivor: string, source: string) {
@@ -61,4 +71,16 @@ export async function savePersonStatus(id: string, token: string, status: Parame
 
 export async function saveStartingPerson(id: string) {
   return mutation(() => asMember((db, member) => setStartingPerson(db, member, id)));
+}
+
+export async function previewUndo(id: number) {
+  return mutation(() => asMember((db, member) => reviewUndo(db, member, id)));
+}
+
+export async function confirmUndo(id: number, version: number, restore: string[]) {
+  return mutation(() => asMember((db, member) => applyUndo(db, member, id, version, restore)));
+}
+
+export async function saveParentLink(family: string, child: string, link: Parameters<typeof changeParentLink>[4], version: number) {
+  return mutation(() => asMember((db, member) => changeParentLink(db, member, family, child, link, version)));
 }

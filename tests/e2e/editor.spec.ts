@@ -21,3 +21,38 @@ test('search selects a person and the context menu can open the relative form', 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'New Example' })).toBeVisible();
 });
+
+test('two editors compare conflicting names and History can review an older edit', async ({ page, browser }) => {
+  const { E2E_ORIGIN } = await import('./origin');
+  const otherContext = await browser.newContext({ baseURL: E2E_ORIGIN });
+  await signIn(otherContext, 'editor');
+  const other = await otherContext.newPage();
+  try {
+    for (const tab of [page, other]) {
+      await tab.goto('/');
+      await tab.getByText('Details and facts', { exact: true }).click();
+      await tab.getByRole('button', { name: 'Edit Name', exact: true }).click();
+    }
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('First Example');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'First Example' })).toBeVisible();
+
+    await other.getByRole('textbox', { name: 'Name', exact: true }).fill('Second Example');
+    await other.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(other.getByRole('group', { name: 'Compare saved and proposed values' })).toContainText('First Example');
+    await other.getByRole('button', { name: 'Use my changes' }).click();
+    await expect(other.getByRole('heading', { name: 'Second Example' })).toBeVisible();
+
+    await page.goto('/history');
+    await page.getByRole('row').filter({ hasText: 'Edited family tree details' }).nth(1).getByRole('button', { name: 'Undo' }).click();
+    const earlier = page.getByRole('group').filter({ hasText: 'Restore the earlier value' });
+    await expect(earlier).toContainText('Second Example');
+    await earlier.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Confirm undo' }).click();
+    await expect(page.getByText('Undid change', { exact: false })).toBeVisible();
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Adam Aziz' })).toBeVisible();
+  } finally {
+    await otherContext.close();
+  }
+});

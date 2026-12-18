@@ -1,22 +1,24 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { Database } from '@/db/schema';
+import type { ParentLink } from '@/domain/types';
+import { reverseFields, type UndoConflict } from '@/edit/reverse-fields';
 import { allowedFact, factPayload } from '@/edit/facts';
 import { dateInput, displayDate } from '@/edit/dates';
-import { childLink, childrenIn, introducesCycle, type Relationship } from '@/edit/relative';
+import { childLink, childrenIn, introducesCycle, PARENT_LINKS, type Relationship } from '@/edit/relative';
 import { personOf, storedToTree } from '@/gedcom/derive';
 import { FACT_LABELS } from '@/gedcom/labels';
 import type { Node, Unit } from '@/gedcom/node';
 import { accessFor, type Member } from '../access';
 import { AccessError, Forbidden } from '../errors';
 import { storedFor } from '../redact';
-import { readSnapshot, StaleError, withAction } from './action';
+import { readSnapshot, StaleError, withAction, type Tx } from './action';
 import { assertCan, loadStored, saveStored } from './tree';
 
 const unit = (tag: string, value: string): Unit => ({ dialect: '7.0', node: { tag, value, children: [] } });
-const idFor = (prefix: string) => prefix + randomUUID().replaceAll('-', '');
+const idFor = (prefix: string) => prefix + randomUUID().replaceAll('-', '').slice(0, 19);
 type TextField = { tag: 'NAME' | 'SEX' | 'NOTE'; index: number; value: string };
-type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string; separatePerson?: boolean };
+type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; marriage?: 'married' | 'not-married' | 'not-stated' };
 
 function digest(units: Unit[]) {
   return createHash('sha256').update(JSON.stringify(units)).digest('hex');
@@ -61,8 +63,83 @@ export async function detailsFor(db: Kysely<Database>, member: Member, id: strin
   };
 }
 
+type FactPatch = { tag: string; index: number; date: string; place: string; description?: string; classification?: string; reveal?: boolean };
+type DetailPatch = TextField | FactPatch;
+
+export class DetailConflict extends StaleError {
+  constructor(readonly fields: UndoConflict[], readonly currentToken: string) { super(); }
+}
+
+async function historicalUnits(tx: Tx, table: 'people' | 'families', id: string, token: string): Promise<Unit[]> {
+  const history = await tx.selectFrom('changes').select(['before', 'after'])
+    .where('table_name', '=', table).where(sql<boolean>`row_key->>'id' = ${id}`)
+    .orderBy('id', 'desc').limit(100).execute();
+  for (const row of history) for (const snapshot of [row.after, row.before]) {
+    const units = snapshot?.units;
+    if (Array.isArray(units) && digest(units) === token) return units as Unit[];
+  }
+  throw new StaleError();
+}
+
+function editUnits(baseline: Unit[], patch: DetailPatch, familyId?: string): Unit[] {
+  const units = structuredClone(baseline);
+  const existing = units[patch.index];
+  if (patch.index >= 0 && (existing?.node.tag !== patch.tag || existing.node.ref || existing.node.dangling)) {
+    throw new AccessError('That detail is no longer available.');
+  }
+  if ('value' in patch) {
+    if (familyId || !['NAME', 'SEX', 'NOTE'].includes(patch.tag) || !validText(patch.value, 4000) ||
+        (patch.tag === 'SEX' && !['M', 'F', 'X', 'U'].includes(patch.value))) throw new AccessError('Invalid detail.');
+    const field = existing ?? unit(patch.tag, '');
+    if (patch.tag === 'SEX' && !existing && units.some((u) => u.node.tag === 'SEX')) throw new AccessError('Edit the existing sex field.');
+    const text = patch.value.trim();
+    if (patch.tag === 'NAME' && (text.length > 200 || /[\r\n]/.test(text))) throw new AccessError('Enter a name on one line.');
+    field.node.value = text;
+    if (!existing) units.push(field);
+  } else {
+    if (!allowedFact(patch.tag, !!familyId) ||
+        typeof patch.date !== 'string' || typeof patch.place !== 'string' ||
+        patch.date.length > 200 || patch.place.length > 300 || /[\r\n\0]/.test(patch.date + patch.place)) {
+      throw new AccessError('Invalid fact.');
+    }
+    const field = existing ?? unit(patch.tag, '');
+    const payload = factPayload(patch.tag);
+    if (patch.description !== undefined || (!existing && payload !== 'event')) {
+      if (!validText(patch.description, 2000)) throw new AccessError('Enter the fact value.');
+      if (payload === 'number' && !/^\d+$/.test(patch.description.trim())) throw new AccessError('Enter a whole number.');
+      if (payload === 'event') throw new AccessError('Use the date or place to describe this event.');
+      field.node.value = patch.description.trim();
+    }
+    if (!existing && payload === 'event' && !patch.date.trim() && !patch.place.trim()) {
+      throw new AccessError('Enter a date or place.');
+    }
+    if (patch.classification !== undefined || (!existing && ['EVEN', 'FACT'].includes(patch.tag))) {
+      if (!validText(patch.classification, 160)) throw new AccessError('Enter a classification.');
+      const type = field.node.children.find((child) => child.tag === 'TYPE');
+      if (type) type.value = patch.classification.trim();
+      else field.node.children.push({ tag: 'TYPE', value: patch.classification.trim(), children: [] });
+    }
+    for (const [tag, value] of [['DATE', patch.date.trim()], ['PLAC', patch.place.trim()]]) {
+      const old = field.node.children.find((n) => n.tag === tag);
+      if ((tag === 'DATE' ? displayDate(old) : old?.value ?? '') === value) continue;
+      const next = value && tag === 'DATE' ? dateInput(value, field.dialect) : { value, children: [] };
+      if (old) {
+        const preserved = tag === 'DATE' ? old.children.filter((child) => child.tag !== 'PHRASE') : old.children;
+        if (!value && !preserved.length) field.node.children.splice(field.node.children.indexOf(old), 1);
+        else {
+          if (next.value === undefined) delete old.value;
+          else old.value = next.value;
+          old.children = [...preserved, ...next.children];
+        }
+      } else if (value) field.node.children.push({ tag, ...next } satisfies Node);
+    }
+    if (!existing) units.push(field);
+  }
+  return units;
+}
+
 export async function patchDetail(db: Kysely<Database>, member: Member, id: string, familyId: string | undefined,
-  token: string, patch: TextField | { tag: string; index: number; date: string; place: string; description?: string; classification?: string; reveal?: boolean }) {
+  token: string, patch: DetailPatch, resolveToken?: string) {
   requireEdit(member);
   if (!patch || !Number.isSafeInteger(patch.index) || patch.index < -1 || typeof token !== 'string') throw new AccessError('Invalid edit.');
   await withAction(db, member, { kind: 'edit', summary: 'Edited family tree details' }, async (tx) => {
@@ -73,61 +150,30 @@ export async function patchDetail(db: Kysely<Database>, member: Member, id: stri
       (f.partners.some((p) => p.personId === id) || f.children.some((p) => p.personId === id)));
     const record = familyId ? family : person;
     if (!record || !person) throw new AccessError('That entry is no longer available.');
-    if (digest(record.units) !== token) throw new StaleError();
-    const existing = record.units[patch.index];
-    if (patch.index >= 0 && (existing?.node.tag !== patch.tag || existing.node.ref || existing.node.dangling)) {
-      throw new AccessError('That detail is no longer available.');
+    const currentToken = digest(record.units);
+    const baseline = currentToken === token ? record.units :
+      await historicalUnits(tx, familyId ? 'families' : 'people', record.id, token);
+    const proposed = editUnits(baseline, patch, familyId);
+    if (currentToken === token) record.units = proposed;
+    else {
+      if (patch.index < 0) throw new StaleError();
+      const conflicts: UndoConflict[] = [];
+      const merged = reverseFields(proposed, baseline, record.units, [], conflicts, new Set());
+      if (!conflicts.length) record.units = merged as Unit[];
+      else {
+        const scalar = (value: unknown) => value === undefined || value === null || typeof value !== 'object';
+        if (conflicts.some(({ before, saved, current }) => !scalar(before) || !scalar(saved) || !scalar(current))) {
+          throw new StaleError();
+        }
+        if (resolveToken !== currentToken) throw new DetailConflict(conflicts, currentToken);
+        record.units = reverseFields(proposed, baseline, record.units, [], [],
+          new Set(conflicts.map(({ path }) => JSON.stringify(path)))) as Unit[];
+      }
     }
-    if ('value' in patch) {
-      if (familyId || !['NAME', 'SEX', 'NOTE'].includes(patch.tag) || !validText(patch.value, 4000) ||
-          (patch.tag === 'SEX' && !['M', 'F', 'X', 'U'].includes(patch.value))) throw new AccessError('Invalid detail.');
-      const field = existing ?? unit(patch.tag, '');
-      if (patch.tag === 'SEX' && !existing && record.units.some((u) => u.node.tag === 'SEX')) throw new AccessError('Edit the existing sex field.');
-      const text = patch.value.trim();
-      if (patch.tag === 'NAME' && (text.length > 200 || /[\r\n]/.test(text))) throw new AccessError('Enter a name on one line.');
-      field.node.value = text;
-      if (!existing) record.units.push(field);
-    } else {
-      if (!allowedFact(patch.tag, !!familyId) ||
-          typeof patch.date !== 'string' || typeof patch.place !== 'string' ||
-          patch.date.length > 200 || patch.place.length > 300 || /[\r\n\0]/.test(patch.date + patch.place)) {
-        throw new AccessError('Invalid fact.');
-      }
-      const field = existing ?? unit(patch.tag, '');
-      const payload = factPayload(patch.tag);
-      if (patch.description !== undefined || (!existing && payload !== 'event')) {
-        if (!validText(patch.description, 2000)) throw new AccessError('Enter the fact value.');
-        if (payload === 'number' && !/^\d+$/.test(patch.description.trim())) throw new AccessError('Enter a whole number.');
-        if (payload === 'event') throw new AccessError('Use the date or place to describe this event.');
-        field.node.value = patch.description.trim();
-      }
-      if (!existing && payload === 'event' && !patch.date.trim() && !patch.place.trim()) {
-        throw new AccessError('Enter a date or place.');
-      }
-      if (patch.classification !== undefined || (!existing && ['EVEN', 'FACT'].includes(patch.tag))) {
-        if (!validText(patch.classification, 160)) throw new AccessError('Enter a classification.');
-        const type = field.node.children.find((child) => child.tag === 'TYPE');
-        if (type) type.value = patch.classification.trim();
-        else field.node.children.push({ tag: 'TYPE', value: patch.classification.trim(), children: [] });
-      }
-      for (const [tag, value] of [['DATE', patch.date.trim()], ['PLAC', patch.place.trim()]]) {
-        const old = field.node.children.find((n) => n.tag === tag);
-        if ((tag === 'DATE' ? displayDate(old) : old?.value ?? '') === value) continue;
-        const next = value && tag === 'DATE' ? dateInput(value, field.dialect) : { value, children: [] };
-        if (old) {
-          const preserved = tag === 'DATE' ? old.children.filter((child) => child.tag !== 'PHRASE') : old.children;
-          if (!value && !preserved.length) field.node.children.splice(field.node.children.indexOf(old), 1);
-          else {
-            if (next.value === undefined) delete old.value;
-            else old.value = next.value;
-            old.children = [...preserved, ...next.children];
-          }
-        } else if (value) field.node.children.push({ tag, ...next } satisfies Node);
-      }
-      if (!existing) record.units.push(field);
-      const previous = before.people.find((p) => p.id === id)!;
-      if (personOf(previous).living !== 'deceased' && personOf(person).living === 'deceased' && patch.reveal !== true)
-        throw new AccessError('Confirm that marking this person deceased can make their details visible.');
+    const previous = before.people.find((p) => p.id === id)!;
+    if (personOf(previous).living !== 'deceased' && personOf(person).living === 'deceased' &&
+        (!('reveal' in patch) || patch.reveal !== true)) {
+      throw new AccessError('Confirm that marking this person deceased can make their details visible.');
     }
     await saveStored(tx, before, next);
   });
@@ -136,6 +182,8 @@ export async function patchDetail(db: Kysely<Database>, member: Member, id: stri
 export async function addRelative(db: Kysely<Database>, member: Member, input: Add, version: number) {
   requireEdit(member);
   if (!input || !Number.isSafeInteger(version) || version < 0 ||
+      (input.parentLink !== undefined && !PARENT_LINKS.includes(input.parentLink)) ||
+      (input.marriage !== undefined && !['married', 'not-married', 'not-stated'].includes(input.marriage)) ||
       (input.anchor && !['parent', 'child', 'sibling', 'spouse'].includes(input.relation ?? '')) ||
       (!input.existing && (!validText(input.name, 200) || /[\r\n]/.test(input.name)))) throw new AccessError('Enter a valid name and relationship.');
   return withAction(db, member, { kind: 'add', summary: 'Added or linked a relative' }, async (tx) => {
@@ -159,7 +207,12 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
       const choices = input.relation === 'parent' || input.relation === 'sibling' ? parentFamilies : partnerFamilies;
       let family = input.family ? choices.find((f) => f.id === input.family) : undefined;
       if (input.family && !family) throw new AccessError('Choose a family linked to this person.');
-      if (!family && input.relation !== 'spouse') {
+      if (input.otherParentUnknown === true && input.relation === 'child') {
+        if (input.family) throw new AccessError('Choose either an existing family or an unknown other parent.');
+        const single = choices.filter((entry) => entry.partners.length === 1);
+        if (single.length > 1) throw new AccessError('Choose which one-parent family to use.');
+        family = single[0];
+      } else if (!family && input.relation !== 'spouse') {
         if (choices.length > 1) throw new AccessError('Choose which family to use.');
         family = choices[0];
       }
@@ -176,22 +229,29 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
         if (family.children.some((c) => introducesCycle(next, personId, c.personId))) throw new AccessError('That link would create an ancestry loop.');
         family.partners.push({ personId, tag: family.partners.some((p) => p.tag === 'HUSB') ? 'WIFE' : 'HUSB', dialect: '7.0', onFamily: [], onPerson: [] });
       };
-      const addChild = (personId: string) => {
+      const addChild = (personId: string, link: ParentLink = 'not-stated') => {
         if (family.children.some((c) => c.personId === personId)) return;
-        if (childrenIn(next, personId).some((f) => f.partners.length)) throw new AccessError('This person already has a parent family. Review their existing links first.');
+        if (link === 'birth' || link === 'not-stated') {
+          const recorded = childrenIn(next, personId).some((f) => f.partners.length && f.children.some((entry) =>
+            entry.personId === personId && (entry.link === 'birth' || entry.link === 'not-stated')));
+          if (recorded) throw new AccessError('This person already has a possible birth family. Choose adoption or fostering, or correct the existing link.');
+        }
         if (family.partners.some((p) => introducesCycle(next, p.personId, personId))) throw new AccessError('That link would create an ancestry loop.');
-        family.children.push(childLink(personId, 'not-stated'));
+        family.children.push(childLink(personId, link));
       };
       if (input.relation === 'sibling' || input.relation === 'parent') {
-        if (!family.children.some((c) => c.personId === anchor.id)) addChild(anchor.id);
+        if (!family.children.some((c) => c.personId === anchor.id)) addChild(anchor.id, input.relation === 'parent' ? input.parentLink : undefined);
         if (input.relation === 'parent') addPartner(id);
-        else addChild(id);
+        else addChild(id, input.parentLink ?? family.children.find((c) => c.personId === anchor.id)?.link);
       } else {
         addPartner(anchor.id);
-        if (input.relation === 'child') addChild(id);
+        if (input.relation === 'child') addChild(id, input.parentLink);
         if (input.relation === 'spouse') {
           addPartner(id);
-          if (!family.units.some((u) => u.node.tag === 'MARR')) family.units.push(unit('MARR', 'Y'));
+          if (!family.units.some((u) => u.node.tag === 'MARR' || (u.node.tag === 'NO' && u.node.value === 'MARR'))) {
+            if (input.marriage === 'not-married') family.units.push(unit('NO', 'MARR'));
+            else if (input.marriage !== 'not-stated') family.units.push(unit('MARR', 'Y'));
+          }
         }
       }
     }

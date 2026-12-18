@@ -12,6 +12,7 @@ import type { MenuTarget } from '@/edit/hit-test';
 import type { Layout } from '@/layout/types';
 import { layoutWhole } from '@/layout/whole';
 import { AddPerson, DetailPanel } from './editor/EditPanel';
+import ParentLinkForm from './editor/ParentLinkForm';
 import RemovalPanel from './editor/RemovalPanel';
 import MergePanel from './editor/MergePanel';
 import PersonSearch from './editor/PersonSearch';
@@ -210,12 +211,26 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
             {can.includes('edit') && <details key={'add-' + selected} open={openEditor?.person === selected && openEditor.section === 'add' ? true : undefined}><summary>+ Add relative</summary>
               <AddPerson tree={tree} anchor={selected} version={version} onSaved={select} />
             </details>}
+            <details key={'family-links-' + selected}><summary>Family links</summary>
+              <ul>{[...tree.families.values()].filter((family) => family.partners.includes(selected) ||
+                family.children.some((child) => child.personId === selected)).map((family) => {
+                const child = family.children.find((link) => link.personId === selected);
+                return <li key={family.id}><button type="button" dir="auto" onClick={() => showFamily(family.id, child?.personId)}>
+                  {family.partners.map((id) => tree.people.get(id)?.name).filter(Boolean).join(' and ') || 'Parents unknown'}
+                  {' · '}{family.children.length} children
+                </button></li>;
+              })}</ul>
+            </details>
             {can.includes('merge') && <details key={'merge-' + selected}><summary>Merge with another person</summary>
               <MergePanel person={selected} />
             </details>}
             {familyDetail && <details open key={familyDetail.family}>
               <summary>Relationship details</summary>
               <DetailPanel id={familyDetail.person} family={familyDetail.family} />
+              {can.includes('edit') && tree.families.get(familyDetail.family)?.children
+                .filter((child) => !familyDetail.child || child.personId === familyDetail.child)
+                .map((child) => <ParentLinkForm key={child.personId} family={familyDetail.family} child={child.personId}
+                  current={child.link} name={tree.people.get(child.personId)?.name ?? 'Unknown'} version={version} />)}
               {can.includes('edit') && familyDetail.child && <RemovalPanel key={familyDetail.child}
                 target={{ person: familyDetail.child, family: familyDetail.family, link: 'child' }} />}
             </details>}

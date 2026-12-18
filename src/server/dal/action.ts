@@ -4,7 +4,7 @@ import type { Member } from '../access';
 import { Forbidden } from '../errors';
 
 export type Tx = Transaction<Database>;
-export interface ActionInfo { kind: 'import' | 'mark-deceased' | 'access' | 'edit' | 'add' | 'undo' | 'merge' | 'remove'; summary: string | (() => string); importId?: number }
+export interface ActionInfo { kind: 'import' | 'mark-deceased' | 'access' | 'edit' | 'add' | 'undo' | 'merge' | 'remove'; summary: string | (() => string); importId?: number; undoOf?: number }
 /** The tree changed since the caller looked at it. */
 export class StaleError extends Error {
   constructor() { super('The tree changed after you looked at it.'); this.name = 'StaleError'; }
@@ -48,7 +48,7 @@ export function withMemberLock<T>(d: Kysely<Database>, member: Pick<Member, 'id'
 export async function recordAction<T>(tx: Tx, actorId: string, info: ActionInfo, fn: (tx: Tx, actionId: number) => Promise<T>): Promise<T> {
   const summary = typeof info.summary === 'function' ? info.summary() : info.summary;
   const { id } = await tx.insertInto('actions')
-    .values({ member_id: actorId, kind: info.kind, summary, import_id: info.importId ?? null })
+    .values({ member_id: actorId, kind: info.kind, summary, import_id: info.importId ?? null, undo_of: info.undoOf ?? null })
     .returning('id').executeTakeFirstOrThrow();
   await sql`select set_config('familytree.action', ${String(id)}, true)`.execute(tx);
   const result = await fn(tx, id);

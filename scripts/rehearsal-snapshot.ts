@@ -26,7 +26,7 @@ export async function takeSnapshot(url: string): Promise<Snapshot> {
       digests[t] = r.h; counts[t] = r.n;
     }
     const snap: Snapshot = {
-      actions: await rows(`select to_jsonb(a) as j from actions a order by id`),
+      actions: await rows(`select case when to_jsonb(a)->>'undo_of' is null then to_jsonb(a) - 'undo_of' else to_jsonb(a) end as j from actions a order by id`),
       changes: await rows(`select to_jsonb(ch) as j from changes ch order by id`),
       imports: await rows(`select jsonb_build_object('id', id, 'member_id', member_id, 'sha256', sha256, 'status', status) as j from imports order by id`),
       members: await rows(`select to_jsonb(m) as j from members m order by id`),
