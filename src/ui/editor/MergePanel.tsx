@@ -52,6 +52,9 @@ export default function MergePanel({ person }: { person: string }) {
         {entry.families.map((family, row) => <p dir="auto" key={row}>Family · {family}</p>)}
       </div>)}</div>
       <p>The combined entry will have {review.entries} recorded details. The first person keeps their place in the tree.</p>
+      {review.combinedFamilies > 0 && <p>
+        {review.combinedFamilies} duplicate family records will be combined. Their children and marriage records stay in the tree.
+      </p>}
       <button type="button" disabled={busy} onClick={() => void merge()}>Confirm merge</button>{' '}
       <button type="button" disabled={busy} onClick={() => { setReview(undefined); setOther(undefined); }}>Cancel</button>
     </>}

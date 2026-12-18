@@ -44,3 +44,63 @@ test('other parent unknown keeps a child out of the known couple family', async 
     ?.partners.map((partner) => partner.personId)).toEqual([parent]);
   expect(tree.families.find((family) => family.partners.length === 2)?.children).toEqual([]);
 });
+
+test('adding a parent to one sibling keeps the other in the original family', async () => {
+  const db = await migratedEmptyDb();
+  const first = await addRelative(db, actor, { name: 'First Example' }, 0);
+  const second = await addRelative(db, actor, { anchor: first, relation: 'sibling', name: 'Second Example' }, await latestActionId(db));
+  const before = await loadStored(db);
+  const original = before.families[0];
+  const parent = await addRelative(db, actor, { anchor: first, relation: 'parent', family: original.id,
+    name: 'Parent Example', childrenToInclude: [first] }, await latestActionId(db));
+  const after = await loadStored(db);
+  expect(after.families.find((family) => family.id === original.id)?.children.map((link) => link.personId)).toEqual([second]);
+  const newFamily = after.families.find((family) => family.id !== original.id)!;
+  expect(newFamily.partners.map((link) => link.personId)).toEqual([parent]);
+  expect(newFamily.children.map((link) => link.personId)).toEqual([first]);
+  await undoLatest(db, actor, await latestActionId(db));
+  expect(await loadStored(db)).toEqual(before);
+});
+
+test('merging duplicate spouses consolidates their two families and undo restores each child', async () => {
+  const { mergePerson, reviewPersonMerge } = await import('@/server/dal/merge');
+  const db = await migratedEmptyDb();
+  const first = await addRelative(db, actor, { name: 'First Example' }, 0);
+  const spouse = await addRelative(db, actor, { anchor: first, relation: 'spouse', name: 'Spouse Example' }, await latestActionId(db));
+  const duplicate = await addRelative(db, actor, { anchor: spouse, relation: 'spouse', name: 'Duplicate Example' }, await latestActionId(db));
+  const a = await addRelative(db, actor, { anchor: first, relation: 'child', name: 'Child A' }, await latestActionId(db));
+  const b = await addRelative(db, actor, { anchor: duplicate, relation: 'child', name: 'Child B' }, await latestActionId(db));
+  const before = await loadStored(db);
+  const review = await reviewPersonMerge(db, actor, first, duplicate);
+  expect(review.combinedFamilies).toBe(1);
+  await mergePerson(db, actor, first, duplicate, review.version);
+  const after = await loadStored(db);
+  expect(after.families).toHaveLength(1);
+  expect(after.families[0].children.map((child) => child.personId)).toEqual([a, b]);
+  await undoLatest(db, actor, await latestActionId(db));
+  expect(await loadStored(db)).toEqual(before);
+});
+
+test('an owner can consolidate two existing records for the same partners without removing a person', async () => {
+  const { importIntoEmptyTree } = await import('@/server/dal/imports');
+  const { mergeFamilies, reviewFamilyMerge } = await import('@/server/dal/merge');
+  const db = await migratedEmptyDb();
+  const fixture = Buffer.from([
+    '0 HEAD', '1 GEDC', '2 VERS 7.0',
+    '0 @I1@ INDI', '1 NAME First Example', '0 @I2@ INDI', '1 NAME Second Example',
+    '0 @I3@ INDI', '1 NAME Child A', '0 @I4@ INDI', '1 NAME Child B',
+    '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 CHIL @I3@',
+    '0 @F2@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 CHIL @I4@', '0 TRLR', '',
+  ].join('\n'));
+  await importIntoEmptyTree(db, actor, 'duplicates.ged', fixture, false);
+  const before = await loadStored(db);
+  const review = await reviewFamilyMerge(db, actor, 'F1', 'F2');
+  expect(review.families.map((family) => family.children)).toEqual([['Child A'], ['Child B']]);
+  await expect(mergeFamilies(db, { ...actor, role: 'editor' }, 'F1', 'F2', review.version)).rejects.toThrow(/permission/);
+  await mergeFamilies(db, actor, 'F1', 'F2', review.version);
+  const after = await loadStored(db);
+  expect(after.people).toHaveLength(4);
+  expect(after.families.map((family) => family.children.map((child) => child.personId))).toEqual([['I3', 'I4']]);
+  await undoLatest(db, actor, await latestActionId(db));
+  expect(await loadStored(db)).toEqual(before);
+});

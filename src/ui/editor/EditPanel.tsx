@@ -6,6 +6,7 @@ import { personDetails, saveDetail, savePersonStatus, saveRelative } from '@/app
 import { availableFacts, factPayload } from '@/edit/facts';
 import { PARENT_LINKS, PARENT_LINK_LABELS, type Relationship } from '@/edit/relative';
 import type { ParentLink, Tree } from '@/domain/types';
+import FactActions from './FactActions';
 import PersonSearch from './PersonSearch';
 
 type Details = NonNullable<Awaited<ReturnType<typeof personDetails>>>;
@@ -83,16 +84,24 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
     </form>}
     {details && <ul>{details.rows.map((row) => <li key={row.index} dir="auto">
       {row.label}{row.value && ' · ' + row.value}{row.date && ' · ' + row.date}{row.place && ' · ' + row.place}
+      {!!row.citations.length && <ul aria-label="Citations">{row.citations.map((citation, index) =>
+        <li key={index}>{citation.title}{citation.page && ' · ' + citation.page}{citation.quote && <blockquote>{citation.quote}</blockquote>}</li>)}</ul>}
       {row.editable && <button type="button" onClick={() => change(row)}>Edit {row.label}</button>}
+      {!draft && details.token && <FactActions person={id} family={family} row={row} token={details.token}
+        sources={details.sources} canPrefer={details.rows.some((other) => other.tag === row.tag && other.index < row.index)}
+        onSaved={() => {
+          void personDetails(id, family).then(setDetails).catch(() => setMessage('Reload to see the saved details.'));
+          router.refresh();
+        }} />}
     </li>)}</ul>}
     {details?.token && !draft && <div className="editor-buttons">
       {!family && ['NAME', 'NOTE'].map((tag) => {
         const label = ({ MARR: 'marriage', DIV: 'divorce', ENGA: 'engagement', NAME: 'name', BIRT: 'birth', DEAT: 'death', BURI: 'burial', CREM: 'cremation', NOTE: 'note' } as Record<string, string>)[tag];
-        return <button type="button" key={tag} onClick={() => change({ index: -1, tag, label, value: '', date: '', place: '', editable: true, classification: undefined })}>Add {label}</button>;
+        return <button type="button" key={tag} onClick={() => change({ index: -1, tag, label, value: '', date: '', place: '', editable: true, classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 })}>Add {label}</button>;
       })}
       <label>Add a fact <select value="" onChange={(event) => {
         const fact = availableFacts(!!family).find(([tag]) => tag === event.target.value);
-        if (fact) change({ index: -1, tag: fact[0], label: fact[1], value: '', date: '', place: '', editable: true, classification: undefined });
+        if (fact) change({ index: -1, tag: fact[0], label: fact[1], value: '', date: '', place: '', editable: true, classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 });
       }}><option value="">Choose a fact</option>
         {availableFacts(!!family).map(([tag, label]) => <option key={tag} value={tag}>{label}</option>)}
       </select></label>
@@ -139,6 +148,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
   const [relation, setRelation] = useState<Relationship>(relationship ?? 'sibling');
   const [name, setName] = useState('');
   const [family, setFamily] = useState('');
+  const [excludedSiblings, setExcludedSiblings] = useState<string[]>([]);
   const [parentLink, setParentLink] = useState<ParentLink | ''>('');
   const [marriage, setMarriage] = useState<'married' | 'not-married' | 'not-stated'>('married');
   const [existing, setExisting] = useState('');
@@ -149,13 +159,17 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
     relation === 'parent' || relation === 'sibling'
       ? entry.children.some((child) => child.personId === anchor)
       : entry.partners.includes(anchor)) : [];
+  const parentFamily = relation === 'parent' ? choices.find((item) => item.id === family) ??
+    (choices.length === 1 ? choices[0] : undefined) : undefined;
 
   async function save(another: boolean) {
     setBusy(true);
     setMessage('');
     try {
       const result = await saveRelative({ anchor, relation, name, existing: existing || undefined, family: family && family !== 'unknown' ? family : undefined,
-        otherParentUnknown: family === 'unknown', parentLink: parentLink || undefined, marriage, separatePerson }, version);
+        otherParentUnknown: family === 'unknown',
+        childrenToInclude: parentFamily?.children.filter((child) => !excludedSiblings.includes(child.personId)).map((child) => child.personId),
+        parentLink: parentLink || undefined, marriage, separatePerson }, version);
       if (!result.ok) { setMessage(result.error); return; }
       setName('');
       setExisting('');
@@ -171,9 +185,10 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
     {anchor && <label>Relationship <select value={relation} onChange={(event) => {
       setRelation(event.target.value as Relationship);
       setFamily('');
+      setExcludedSiblings([]);
       setParentLink('');
     }}><option value="sibling">Sibling</option><option value="parent">Parent</option><option value="spouse">Spouse</option><option value="child">Child</option></select></label>}
-    {choices.length > 0 && <label>Family <select value={family} onChange={(event) => setFamily(event.target.value)}>
+    {choices.length > 0 && <label>Family <select value={family} onChange={(event) => { setFamily(event.target.value); setExcludedSiblings([]); }}>
       <option value="">{relation === 'spouse' ? 'New family' : choices.length === 1 ? 'Use existing family' : 'Choose a family'}</option>
       {relation === 'child' && <option value="unknown">Other parent not known yet</option>}
       {choices.map((entry) => <option value={entry.id} key={entry.id}>
@@ -181,6 +196,16 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
         {' · '}{entry.children.length} children
       </option>)}
     </select></label>}
+    {parentFamily && parentFamily.children.length > 1 && <fieldset>
+      <legend>Children who share this parent</legend>
+      {parentFamily.children.map((child) => <label key={child.personId} dir="auto">
+        <input type="checkbox" disabled={child.personId === anchor} checked={!excludedSiblings.includes(child.personId)}
+          onChange={(event) => setExcludedSiblings((previous) => event.target.checked ?
+            previous.filter((id) => id !== child.personId) : [...previous, child.personId])} />
+        {tree?.people.get(child.personId)?.name ?? 'Unknown'}
+      </label>)}
+      {!!excludedSiblings.length && <p>The unchecked children will keep their original family and parents.</p>}
+    </fieldset>}
     {anchor && (relation === 'child' || relation === 'sibling' || (relation === 'parent' && choices.length === 0)) &&
       <label>Parent relationship <select value={parentLink} onChange={(event) => setParentLink(event.target.value as ParentLink | '')}>
         <option value="">{relation === 'sibling' ? 'Same as selected person' : 'Use default'}</option>

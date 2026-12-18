@@ -1,5 +1,5 @@
-import { personOf } from '@/gedcom/derive';
-import type { Node, StoredTree } from '@/gedcom/node';
+import { coupleStatusOf, personOf } from '@/gedcom/derive';
+import type { Node, StoredFamily, StoredTree } from '@/gedcom/node';
 import { introducesCycle } from './relative';
 
 export class MergeConflict extends Error {}
@@ -66,20 +66,49 @@ export function combinePeople(before: StoredTree, survivor: string, source: stri
       });
     }
   }
+  const familyIds = new Map<string, string>();
+  const changedFamilies = new Set(before.families.filter((f) => f.partners.some((p) => p.personId === source)).map((f) => f.id));
+  const pair = (family: StoredFamily) => JSON.stringify(family.partners.map((partner) => partner.personId).sort());
+  const groups = new Map<string, StoredFamily[]>();
+  for (const family of next.families.filter((f) => f.partners.length === 2)) {
+    const id = pair(family);
+    const entries = groups.get(id) ?? [];
+    groups.set(id, [...entries, family]);
+  }
+  for (const entries of groups.values()) {
+    if (entries.length < 2 || !entries.some((family) => changedFamilies.has(family.id))) continue;
+    const retained = entries.find((family) => !changedFamilies.has(family.id)) ?? entries[0];
+    for (const other of entries.filter((family) => family !== retained)) {
+      combineFamilyRows(retained, other);
+      familyIds.set(other.id, retained.id);
+    }
+  }
+  next.families = next.families.filter((family) => !familyIds.has(family.id));
   if (next.families.filter((f) => f.children.some((c) => c.personId === survivor && c.link === 'birth')).length > 1) {
     throw new MergeConflict('Resolve the separate birth families before merging.');
   }
-  const changedFamilies = new Set(before.families.filter((f) => f.partners.some((p) => p.personId === source)).map((f) => f.id));
-  for (const family of next.families.filter((f) => changedFamilies.has(f.id) && f.partners.length === 2)) {
-    const pair = family.partners.map((p) => p.personId).sort().join('/');
-    if (next.families.some((other) => other.id !== family.id &&
-      other.partners.map((p) => p.personId).sort().join('/') === pair)) {
-      throw new MergeConflict('The merge would leave two separate families with the same partners.');
-    }
-  }
   next.people = next.people.filter((p) => p.id !== source);
+  remapReferences(next, new Map([[source, survivor], ...familyIds]));
+  return next;
+}
+
+export function consolidateFamilies(before: StoredTree, survivor: string, source: string): StoredTree {
+  const next = structuredClone(before);
+  const retained = next.families.find((family) => family.id === survivor);
+  const other = next.families.find((family) => family.id === source);
+  if (!retained || !other || retained === other || retained.partners.length !== 2 || other.partners.length !== 2 ||
+      !retained.partners.every((partner) => other.partners.some((entry) => entry.personId === partner.personId))) {
+    throw new MergeConflict('Choose two different families with the same two partners.');
+  }
+  combineFamilyRows(retained, other);
+  next.families = next.families.filter((family) => family !== other);
+  remapReferences(next, new Map([[source, survivor]]));
+  return next;
+}
+
+function remapReferences(next: StoredTree, ids: ReadonlyMap<string, string>) {
   function remap(node: Node) {
-    if (node.ref === source) node.ref = survivor;
+    if (node.ref && ids.has(node.ref)) node.ref = ids.get(node.ref);
     node.children.forEach(remap);
   }
   for (const entry of [...next.header, ...next.people.flatMap((p) => p.units), ...next.families.flatMap((f) => f.units), ...next.records.flatMap((r) => r.units)]) remap(entry.node);
@@ -90,5 +119,39 @@ export function combinePeople(before: StoredTree, survivor: string, source: stri
     }
     for (const link of family.children) if (link.pedi) remap(link.pedi);
   }
-  return next;
+}
+
+function appendMissing<T>(target: T[], incoming: T[]) {
+  const counts = new Map<string, number>();
+  for (const item of target) counts.set(structural(item), (counts.get(structural(item)) ?? 0) + 1);
+  for (const item of incoming) {
+    const key = structural(item);
+    const count = counts.get(key) ?? 0;
+    if (count) counts.set(key, count - 1);
+    else target.push(item);
+  }
+}
+
+function combineFamilyRows(retained: StoredFamily, other: StoredFamily) {
+  const left = coupleStatusOf(retained);
+  const right = coupleStatusOf(other);
+  if (left !== right && left !== 'not-stated' && right !== 'not-stated') {
+    throw new MergeConflict('These families disagree on whether the couple was married.');
+  }
+  appendMissing(retained.units, other.units);
+  for (const partner of other.partners) {
+    const equivalent = retained.partners.find((entry) => entry.personId === partner.personId)!;
+    if (equivalent.dialect !== partner.dialect && (partner.onFamily.length || partner.onPerson.length)) {
+      throw new MergeConflict('The duplicate partner links contain details in different GEDCOM versions.');
+    }
+    appendMissing(equivalent.onFamily, partner.onFamily);
+    appendMissing(equivalent.onPerson, partner.onPerson);
+  }
+  for (const child of other.children) {
+    const existing = retained.children.find((entry) => entry.personId === child.personId);
+    if (!existing) retained.children.push(child);
+    else if (structural(existing) !== structural(child)) {
+      throw new MergeConflict('The duplicate families record different information on the same child link.');
+    }
+  }
 }

@@ -12,6 +12,7 @@ import type { MenuTarget } from '@/edit/hit-test';
 import type { Layout } from '@/layout/types';
 import { layoutWhole } from '@/layout/whole';
 import { AddPerson, DetailPanel } from './editor/EditPanel';
+import FamilyMergePanel from './editor/FamilyMergePanel';
 import ParentLinkForm from './editor/ParentLinkForm';
 import RemovalPanel from './editor/RemovalPanel';
 import MergePanel from './editor/MergePanel';
@@ -149,6 +150,13 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
     closeMenu(true);
   }
 
+  const currentFamily = familyDetail ? tree.families.get(familyDetail.family) : undefined;
+  const duplicateFamilies = currentFamily?.partners.length === 2 ? [...tree.families.values()].filter((entry) =>
+    entry.id !== currentFamily.id && entry.partners.length === 2 &&
+    currentFamily.partners.every((id) => entry.partners.includes(id))).map((entry) => ({
+    id: entry.id,
+    label: entry.children.map((child) => tree.people.get(child.personId)?.name ?? 'Unknown').join(', ') || 'No recorded children',
+  })) : [];
   const wholeReady = whole && whole.tree === tree ? whole.layout : null;
 
   return (
@@ -227,6 +235,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
             {familyDetail && <details open key={familyDetail.family}>
               <summary>Relationship details</summary>
               <DetailPanel id={familyDetail.person} family={familyDetail.family} />
+              {can.includes('merge') && duplicateFamilies.length > 0 && <FamilyMergePanel survivor={familyDetail.family} candidates={duplicateFamilies} />}
               {can.includes('edit') && tree.families.get(familyDetail.family)?.children
                 .filter((child) => !familyDetail.child || child.personId === familyDetail.child)
                 .map((child) => <ParentLinkForm key={child.personId} family={familyDetail.family} child={child.personId}

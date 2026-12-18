@@ -4,8 +4,10 @@ import { addRelative, DetailConflict, detailsFor, patchDetail, setPersonStatus, 
 import { AccessError, Forbidden } from '@/server/errors';
 import { StaleError } from '@/server/dal/action';
 import { changeParentLink } from '@/server/dal/family';
+import { changeFact } from '@/server/dal/fact-operations';
+import type { FactOperation } from '@/edit/fact-operations';
 import { findPeople } from '@/server/dal/search';
-import { mergePerson, reviewPersonMerge } from '@/server/dal/merge';
+import { mergeFamilies, mergePerson, reviewFamilyMerge, reviewPersonMerge } from '@/server/dal/merge';
 import { removeFromTree, reviewRemoval } from '@/server/dal/remove';
 import type { Removal } from '@/edit/remove';
 import { applyUndo, reviewUndo } from '@/server/dal/undo';
@@ -83,4 +85,16 @@ export async function confirmUndo(id: number, version: number, restore: string[]
 
 export async function saveParentLink(family: string, child: string, link: Parameters<typeof changeParentLink>[4], version: number) {
   return mutation(() => asMember((db, member) => changeParentLink(db, member, family, child, link, version)));
+}
+
+export async function saveFactOperation(person: string, family: string | undefined, index: number, token: string, operation: FactOperation) {
+  return mutation(() => asMember((db, member) => changeFact(db, member, person, family, index, token, operation)));
+}
+
+export async function previewFamilyMerge(survivor: string, source: string) {
+  return mutation(() => asMember((db, member) => reviewFamilyMerge(db, member, survivor, source)));
+}
+
+export async function applyFamilyMerge(survivor: string, source: string, version: number) {
+  return mutation(() => asMember((db, member) => mergeFamilies(db, member, survivor, source, version)));
 }

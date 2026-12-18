@@ -18,9 +18,9 @@ import { assertCan, loadStored, saveStored } from './tree';
 const unit = (tag: string, value: string): Unit => ({ dialect: '7.0', node: { tag, value, children: [] } });
 const idFor = (prefix: string) => prefix + randomUUID().replaceAll('-', '').slice(0, 19);
 type TextField = { tag: 'NAME' | 'SEX' | 'NOTE'; index: number; value: string };
-type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; marriage?: 'married' | 'not-married' | 'not-stated' };
+type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; childrenToInclude?: string[]; marriage?: 'married' | 'not-married' | 'not-stated' };
 
-function digest(units: Unit[]) {
+export function detailDigest(units: Unit[]) {
   return createHash('sha256').update(JSON.stringify(units)).digest('hex');
 }
 
@@ -48,7 +48,11 @@ export async function detailsFor(db: Kysely<Database>, member: Member, id: strin
   return {
     name: personOf(person).name,
     personStatus: editable ? personOf(person).living : null,
-    token: editable ? digest(record.units) : null,
+    token: editable ? detailDigest(record.units) : null,
+    sources: editable ? stored.records.filter((entry) => entry.tag === 'SOUR').map((entry) => ({
+      id: entry.id,
+      title: entry.units.find(({ node }) => node.tag === 'TITL')?.node.value || 'Untitled source',
+    })) : [],
     rows: record.units.flatMap(({ node }, index) => {
       const label = FACT_LABELS[node.tag] ?? ({ NAME: 'Name', SEX: 'Sex', NOTE: 'Note' } as Record<string, string>)[node.tag];
       if (!label || (node.tag === 'NOTE' && !editable)) return [];
@@ -58,6 +62,16 @@ export async function detailsFor(db: Kysely<Database>, member: Member, id: strin
         place: node.children.find((n) => n.tag === 'PLAC')?.value ?? '',
         editable: editable && !node.ref && !node.dangling,
         classification: node.children.find((n) => n.tag === 'TYPE')?.value,
+        nameParts: editable && node.tag === 'NAME' ? Object.fromEntries(node.children
+          .filter((entry) => ['GIVN', 'SURN', 'NPFX', 'NSFX', 'SPFX', 'NICK'].includes(entry.tag))
+          .map((entry) => [entry.tag, entry.value ?? ''])) : {},
+        citations: editable ? node.children.filter((child) => child.tag === 'SOUR').map((child) => ({
+          title: safe.records.find((entry) => entry.id === child.ref)?.units.find(({ node }) => node.tag === 'TITL')?.node.value ||
+            child.value || 'Untitled source',
+          page: child.children.find((entry) => entry.tag === 'PAGE')?.value,
+          quote: child.children.find((entry) => entry.tag === 'DATA')?.children.find((entry) => entry.tag === 'TEXT')?.value,
+        })) : [],
+        subordinateCount: editable ? node.children.length : 0,
       }];
     }),
   };
@@ -76,7 +90,7 @@ async function historicalUnits(tx: Tx, table: 'people' | 'families', id: string,
     .orderBy('id', 'desc').limit(100).execute();
   for (const row of history) for (const snapshot of [row.after, row.before]) {
     const units = snapshot?.units;
-    if (Array.isArray(units) && digest(units) === token) return units as Unit[];
+    if (Array.isArray(units) && detailDigest(units) === token) return units as Unit[];
   }
   throw new StaleError();
 }
@@ -150,7 +164,7 @@ export async function patchDetail(db: Kysely<Database>, member: Member, id: stri
       (f.partners.some((p) => p.personId === id) || f.children.some((p) => p.personId === id)));
     const record = familyId ? family : person;
     if (!record || !person) throw new AccessError('That entry is no longer available.');
-    const currentToken = digest(record.units);
+    const currentToken = detailDigest(record.units);
     const baseline = currentToken === token ? record.units :
       await historicalUnits(tx, familyId ? 'families' : 'people', record.id, token);
     const proposed = editUnits(baseline, patch, familyId);
@@ -182,6 +196,8 @@ export async function patchDetail(db: Kysely<Database>, member: Member, id: stri
 export async function addRelative(db: Kysely<Database>, member: Member, input: Add, version: number) {
   requireEdit(member);
   if (!input || !Number.isSafeInteger(version) || version < 0 ||
+      (input.childrenToInclude !== undefined && (!Array.isArray(input.childrenToInclude) ||
+        input.childrenToInclude.length > 500 || input.childrenToInclude.some((id) => typeof id !== 'string'))) ||
       (input.parentLink !== undefined && !PARENT_LINKS.includes(input.parentLink)) ||
       (input.marriage !== undefined && !['married', 'not-married', 'not-stated'].includes(input.marriage)) ||
       (input.anchor && !['parent', 'child', 'sibling', 'spouse'].includes(input.relation ?? '')) ||
@@ -218,6 +234,24 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
       }
       if (input.relation === 'spouse' && !family) {
         if (partnerFamilies.some((f) => f.partners.some((p) => p.personId === id))) throw new AccessError('These people already share a family.');
+      }
+      if (input.relation === 'parent' && family && input.childrenToInclude !== undefined) {
+        const included = new Set(input.childrenToInclude);
+        if (!included.has(anchor.id) || [...included].some((childId) => !family!.children.some((child) => child.personId === childId))) {
+          throw new AccessError('Choose the children who should share the new parent.');
+        }
+        if (included.size < family.children.length) {
+          const moved = family.children.filter((child) => included.has(child.personId));
+          if (moved.some((child) => child.onFamily.length || child.onPerson.length || child.pedi?.children.length) ||
+            next.people.some((person) => included.has(person.id) && person.units.some(({ node }) =>
+              node.tag === 'ADOP' && node.children.some((child) => child.tag === 'FAMC' && child.ref === family!.id)))) {
+            throw new AccessError('A child link has supporting details. Review the existing records before splitting this family.');
+          }
+          const retainedParents = family.partners.map((partner) => ({ ...partner, onPerson: [], onFamily: [] }));
+          family.children = family.children.filter((child) => !included.has(child.personId));
+          family = { id: idFor('F'), partners: retainedParents, children: moved, units: [] };
+          next.families.push(family);
+        }
       }
       if (!family) {
         family = { id: idFor('F'), partners: [], children: [], units: [] };
@@ -279,7 +313,7 @@ export async function setPersonStatus(db: Kysely<Database>, member: Member, id: 
     const next = structuredClone(before);
     const person = next.people.find((entry) => entry.id === id);
     if (!person) throw new AccessError('That person is no longer available.');
-    if (digest(person.units) !== token) throw new StaleError();
+    if (detailDigest(person.units) !== token) throw new StaleError();
     const current = personOf(person).living;
     if (current === status) return;
     if (current === 'deceased') throw new AccessError('Review the recorded death, burial or cremation before changing this status.');
