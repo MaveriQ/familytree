@@ -117,14 +117,22 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
     return () => { live = false; };
   }, [mode, tree]);
 
-  const select = useCallback((id: string) => { setPicked(id); setExplain(null); }, []);
-  const openFold = useCallback((key: string) => setOpened((s) => new Set(s).add(key)), []);
-  const openCouple = useCallback((familyId: string) => { setExplain(familyId); setPanelOpen(true); }, []);
-
   const [menu, setMenu] = useState<{ target: MenuTarget; x: number; y: number; trigger: HTMLElement } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [openEditor, setOpenEditor] = useState<{ person: string; section: 'details' | 'add' } | null>(null);
-  const [familyDetail, setFamilyDetail] = useState<{ family: string; person: string; child?: string } | null>(null);
+  const [openedFamily, setOpenedFamily] = useState<{ selected: string; family: string; person: string; child?: string } | null>(null);
+  const familyDetail = openedFamily?.selected === selected && tree.families.has(openedFamily.family) ? openedFamily : null;
+  const select = useCallback((id: string) => {
+    setPicked(id);
+    setExplain(null);
+    setOpenedFamily(null);
+  }, []);
+  const openFold = useCallback((key: string) => setOpened((s) => new Set(s).add(key)), []);
+  const openCouple = useCallback((familyId: string) => {
+    setOpenedFamily(null);
+    setExplain(familyId);
+    setPanelOpen(true);
+  }, []);
   function closeMenu(restore = false) {
     if (restore) menu?.trigger.focus();
     setMenu(null);
@@ -145,8 +153,9 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
     const family = tree.families.get(familyId);
     const person = child ?? family?.partners[0] ?? family?.children[0]?.personId;
     if (!person) return;
-    setFamilyDetail({ family: familyId, person, child });
-    openCouple(familyId);
+    setOpenedFamily({ selected, family: familyId, person, child });
+    setExplain(familyId);
+    setPanelOpen(true);
     closeMenu(true);
   }
 
@@ -232,8 +241,9 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
             {can.includes('merge') && <details key={'merge-' + selected}><summary>Merge with another person</summary>
               <MergePanel person={selected} />
             </details>}
-            {familyDetail && <details open key={familyDetail.family}>
+            {familyDetail && <details open key={JSON.stringify([familyDetail.family, familyDetail.child])}>
               <summary>Relationship details</summary>
+              <p dir="auto">{currentFamily?.partners.map((id) => tree.people.get(id)?.name).filter(Boolean).join(' and ') || 'Parents unknown'}</p>
               <DetailPanel id={familyDetail.person} family={familyDetail.family} />
               {can.includes('merge') && duplicateFamilies.length > 0 && <FamilyMergePanel survivor={familyDetail.family} candidates={duplicateFamilies} />}
               {can.includes('edit') && tree.families.get(familyDetail.family)?.children

@@ -56,3 +56,18 @@ test('two editors compare conflicting names and History can review an older edit
     await otherContext.close();
   }
 });
+
+test('adding a sibling closes the relationship panel for the previous selection', async ({ page }) => {
+  await page.goto('/');
+  const panel = page.getByTestId('panel');
+  await panel.getByText('Family links', { exact: true }).click();
+  await panel.getByRole('button', { name: /· \d+ children/ }).first().click();
+  await expect(panel.getByText('Relationship details', { exact: true })).toBeVisible();
+
+  await panel.getByText('+ Add relative', { exact: true }).click();
+  await panel.getByRole('textbox', { name: 'Name', exact: true }).fill('Sibling Example');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+
+  await expect(panel.getByRole('heading', { name: 'Sibling Example' })).toBeVisible();
+  await expect(panel.getByText('Relationship details', { exact: true })).toHaveCount(0);
+});
