@@ -176,3 +176,38 @@ test('open the explanation, rotate, rotate back, Fit then Selected person', asyn
   await panel.evaluate(el => { el.scrollTop = 200; });
   expect(await panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
 });
+
+test('the right panel resizes by drag and keyboard and remembers its width', async ({ page }) => {
+  await page.goto('/');
+  const divider = page.getByRole('separator', { name: 'Resize details panel' });
+  const panel = page.getByTestId('panel');
+  const width = async () => (await panel.boundingBox())?.width;
+  await expect.poll(width).toBe(300);
+  await expect.poll(() => selectedInView(page)).toBe(true);
+  const grip = (await divider.boundingBox())!;
+  const x = grip.x + grip.width / 2;
+  const y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 180, y, { steps: 8 });
+  await expect.poll(width).toBe(480);
+  await page.mouse.up();
+  await expect.poll(() => selectedInView(page)).toBe(true);
+
+  await divider.press('ArrowLeft');
+  await expect.poll(width).toBe(500);
+  await expect(divider).toHaveAttribute('aria-valuenow', '500');
+  await page.reload();
+  await expect.poll(width).toBe(500);
+
+  await page.setViewportSize({ width: 770, height: 820 });
+  await expect.poll(width).toBe(458);
+  await expect.poll(() => selectedInView(page)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(divider).toBeHidden();
+  await expect.poll(width).toBe(390);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await expect.poll(width).toBe(500);
+  await divider.dblclick();
+  await expect.poll(width).toBe(300);
+});

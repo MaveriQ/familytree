@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { saveStartingPerson } from '@/app/editor/actions';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { findKinship } from '@/domain/kinship';
 import type { Check } from '@/domain/checks';
 import { birthFamily, familiesAsChild, fromData } from '@/domain/tree';
@@ -19,6 +19,7 @@ import MergePanel from './editor/MergePanel';
 import PersonSearch from './editor/PersonSearch';
 import NavLinks from './NavLinks';
 import PersonPanel from './PersonPanel';
+import PanelResizeHandle, { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH, MIN_TREE_WIDTH, RESIZE_HANDLE_WIDTH } from './PanelResizeHandle';
 import TreeCanvas from './TreeCanvas';
 
 type Mode = 'around' | 'whole';
@@ -78,6 +79,11 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
   const meKey = `familytree.me.${storeKey}`;
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const savedMe = useStored(meKey);
+  const panelWidthKey = `familytree.panel-width.${storeKey}`;
+  const savedPanelWidth = Number(useStored(panelWidthKey));
+  const [dragPanelWidth, setDragPanelWidth] = useState<number | null>(null);
+  const preferredPanelWidth = dragPanelWidth ?? (Number.isFinite(savedPanelWidth) && savedPanelWidth >= MIN_PANEL_WIDTH
+    ? savedPanelWidth : DEFAULT_PANEL_WIDTH);
   const me = savedMe && baseTree.people.has(savedMe) ? savedMe : null; // ignored if they aren't in this file
   const tree = baseTree;
   const [picked, setPicked] = useState<string | null>(null);
@@ -195,7 +201,12 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
           <ul>{problems.map((p, i) => <li key={i} dir="auto">{p.message}</li>)}</ul>
         </section>
       )}
-      <div className="main">
+      <div className="main" style={{
+        '--details-width': `${preferredPanelWidth}px`,
+        '--details-min-width': `${MIN_PANEL_WIDTH}px`,
+        '--tree-min-width': `${MIN_TREE_WIDTH}px`,
+        '--resize-handle-width': `${RESIZE_HANDLE_WIDTH}px`,
+      } as CSSProperties}>
         <div className="canvas">
           {mounted && mode === 'around' && (
             <TreeCanvas
@@ -216,7 +227,9 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
             <div className="loading">{wholeFailed ? "The whole tree couldn't be drawn. Try Around a person instead." : 'Laying out the whole tree…'}</div>
           )}
         </div>
-        <aside ref={panelRef} className={`panel${panelOpen ? ' open' : ''}`} data-testid="panel">
+        <PanelResizeHandle panelId="person-details-panel" preferredWidth={preferredPanelWidth}
+          onResize={setDragPanelWidth} onCommit={(width) => store(panelWidthKey, String(width))} />
+        <aside id="person-details-panel" ref={panelRef} className={`panel${panelOpen ? ' open' : ''}`} data-testid="panel">
           <PersonPanel tree={tree} personId={selected} me={me} onSelect={select} onSetMe={setMe} onHeadingClick={() => setPanelOpen((v) => !v)} open={panelOpen}>
             <button type="button" onClick={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
