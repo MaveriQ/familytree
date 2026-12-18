@@ -26,6 +26,11 @@ async function mutation<T>(work: () => Promise<T>) {
   catch (error) {
     if (error instanceof StaleError) return { ok: false as const, error: 'The tree changed while you were editing. Review the latest values before saving.' };
     if (error instanceof AccessError || error instanceof Forbidden) return { ok: false as const, error: error.message };
+    if (error instanceof Error && 'code' in error &&
+        ((error.code === '42703' && error.message.includes('"undo_of"')) ||
+         (error.code === '42P01' && error.message.includes('"editor_requests"')))) {
+      return { ok: false as const, error: 'The database needs the Plan 4 upgrade. Run npm run db:migrate from the app folder, then retry.' };
+    }
     throw error;
   }
 }

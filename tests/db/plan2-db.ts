@@ -33,12 +33,12 @@ export async function plan2Db(): Promise<{ name: string; url: string }> {
     await c.query('begin');
     const first = (await c.query(`insert into actions (member_id, kind, summary) values ('local-owner', 'import', 'Imported sample.ged') returning id`)).rows[0].id;
     await c.query(`select set_config('familytree.action', $1, true)`, [String(first)]);
-    await c.query(`insert into people (id, units) values ('I1', '[{"tag":"NAME","value":"Sam /Example/"}]'), ('I2', '[{"tag":"NAME","value":"Pat /Example/"}]')`);
+    await c.query(`insert into people (id, units) values ('I1', '[{"dialect":"7.0","node":{"tag":"NAME","value":"Sam /Example/","children":[]}}]'), ('I2', '[{"dialect":"7.0","node":{"tag":"NAME","value":"Pat /Example/","children":[]}}]')`);
     await c.query(`insert into families (id, units) values ('F1', '[]')`);
     await c.query(`insert into family_partners (family_id, person_id, position, tag, dialect) values ('F1', 'I1', 0, 'HUSB', '7.0'), ('F1', 'I2', 1, 'WIFE', '7.0')`);
     const second = (await c.query(`insert into actions (member_id, kind, summary) values ('local-editor', 'mark-deceased', 'Marked one person deceased') returning id`)).rows[0].id;
     await c.query(`select set_config('familytree.action', $1, true)`, [String(second)]);
-    await c.query(`insert into people (id, units) values ('I3', '[{"tag":"NAME","value":"Alex /Example/"}]')`);
+    await c.query(`insert into people (id, units) values ('I3', '[{"dialect":"7.0","node":{"tag":"NAME","value":"Alex /Example/","children":[]}}]')`);
     await c.query(`insert into family_children (family_id, person_id, position, link, dialect) values ('F1', 'I3', 0, 'birth', '7.0')`);
     await c.query('commit');
   } finally { await c.end(); }

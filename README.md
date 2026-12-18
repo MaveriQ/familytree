@@ -100,6 +100,8 @@ docker compose exec -T db psql -U familytree -d postgres -c 'drop database famil
 
 ## Plan 4 editor
 
+After switching to Plan 4, run `npm run db:migrate` from `app/` against the database your local app uses. This adds undo tracking and save receipts before you start editing.
+
 Use **Find a person** on any signed-in screen. Selecting a result opens that person in the tree. Editors can open **Details and facts** or **+ Add relative**. Right-click a person or a relationship on the tree to see actions for that target. The selected person's **More actions** button works on touch screens, and Shift+F10 opens actions on a focused person card.
 
 Owners can compare two people under **Merge with another person** and choose who stays. The current merge supports compatible records. Use **History** to compare older field edits and choose whether to restore a conflicting value. The review keeps independent later edits and lists later authors. It can also reverse the latest supported add, unlink, delete, import or merge. When a later change may depend on a structural edit, the review leaves the structure in place.
