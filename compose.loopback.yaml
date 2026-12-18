@@ -1,0 +1,4 @@
+services:
+  app:
+    ports:
+      - '127.0.0.1:${FAMILY_LOOPBACK_PORT:-3100}:3000'

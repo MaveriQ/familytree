@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+env_file=${FAMILY_ENV_FILE:-"$PWD/.env"}
+exec docker compose --env-file "$env_file" -f compose.production.yaml "$@"

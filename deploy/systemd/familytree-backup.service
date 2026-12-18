@@ -1,0 +1,15 @@
+[Unit]
+Description=Back up the family tree database off site
+Wants=network-online.target
+After=network-online.target docker.service
+OnFailure=familytree-backup-alert.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/familytree
+Environment=FAMILY_ENV_FILE=/opt/familytree/.env
+StateDirectory=familytree-backup
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=2h
+ExecStart=/opt/familytree/deploy/backup

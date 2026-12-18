@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up the family tree database nightly
+
+[Timer]
+OnCalendar=*-*-* 01:00:00 UTC
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

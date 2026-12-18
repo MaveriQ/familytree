@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+deployment_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+cd -- "$deployment_dir/.."
+export FAMILY_ENV_FILE=${FAMILY_ENV_FILE:-"$PWD/.env"}
+set -a
+source "$FAMILY_ENV_FILE"
+set +a
+: "${RESTIC_HOST:?Set a stable backup host name}"
+: "${RESTIC_REPOSITORY:?Set the Restic repository}"
+: "${RESTIC_PASSWORD_FILE:?Set the protected Restic password file}"
+state=${FAMILY_BACKUP_STATE_DIR:-/var/lib/familytree-backup}
+mkdir -p -- "$state/staging"
+cd -- "$state/staging"
+exec 9>"$state/backup.lock"
+flock -n 9
+trap 'rm -f -- tree.dump metadata.txt SHA256SUMS' EXIT
+compose=$deployment_dir/production
+
+# Use the image actually attached to the app container, including when it is
+# stopped for maintenance. The runbook serializes backups and releases.
+container=$("$compose" ps -a -q app)
+image=$(docker inspect --type container --format '{{.Image}}' "$container")
+commit=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+[[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo 'The app container has no valid release commit.' >&2; exit 1; }
+timestamp=$(date -u +%FT%TZ)
+"$compose" exec -T db pg_dump -U familytree -d familytree --format=custom --no-owner --no-acl > tree.dump
+# Read the migration level from the same consistent archive.
+migration=$("$compose" exec -T db pg_restore --data-only --table=kysely_migration --file=- < tree.dump |
+  awk '/^COPY .*kysely_migration / {copying=1; next} /^\\\./ {copying=0} copying {print $1}' | LC_ALL=C sort | tail -n 1)
+[[ $migration =~ ^[0-9]+_[a-z_]+$ ]] || { echo 'No migration level in the archive.' >&2; exit 1; }
+sha256sum tree.dump > SHA256SUMS
+read -r checksum _ < SHA256SUMS
+printf 'release_commit=%s\nmigration=%s\ntimestamp_utc=%s\ndump_sha256=%s\n' \
+  "$commit" "$migration" "$timestamp" "$checksum" > metadata.txt
+restic backup --host "$RESTIC_HOST" --tag familytree tree.dump metadata.txt SHA256SUMS
+restic forget --host "$RESTIC_HOST" --tag familytree --group-by host,tags \
+  --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
+restic check
+"$deployment_dir/backup-alert" success

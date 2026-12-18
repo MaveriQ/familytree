@@ -1,0 +1,37 @@
+services:
+  app:
+    image: familytree:${RELEASE_COMMIT:?Set the release commit}
+    init: true
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the production database URL}
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?Set the production publishable key}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?Set the production secret key}
+      FAMILY_APP_URL: ${FAMILY_APP_URL:?Set the public HTTPS origin}
+    networks: [edge, database]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: familytree
+      POSTGRES_DB: familytree
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the production database password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U familytree -d familytree']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres:
+networks:
+  edge:
+  database:
+    internal: true

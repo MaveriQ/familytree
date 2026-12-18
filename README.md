@@ -107,3 +107,7 @@ Use **Find a person** on any signed-in screen. Selecting a result opens that per
 Owners can compare two people under **Merge with another person** and choose who stays. The current merge supports compatible records. Use **History** to compare older field edits and choose whether to restore a conflicting value. The review keeps independent later edits and lists later authors. It can also reverse the latest supported add, unlink, delete, import or merge. When a later change may depend on a structural edit, the review leaves the structure in place.
 
 Open **Family links** to correct an existing child’s parent relationship. When adding a child, choose the family or leave the other parent unknown. Adoption and fostering can coexist with the original birth family. Editors working on the same person can save independent changes and compare conflicting values before choosing what to keep.
+
+## Production
+
+The [production runbook](deploy/README.md) covers deployment, cutover, backup, and recovery.

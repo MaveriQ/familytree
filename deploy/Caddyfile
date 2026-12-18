@@ -1,0 +1,9 @@
+{$FAMILY_HOSTNAME} {
+	@private not path /_next/static/*
+	header @private >Cache-Control "private, no-store"
+
+	request_body {
+		max_size 58720256
+	}
+	reverse_proxy app:3000
+}

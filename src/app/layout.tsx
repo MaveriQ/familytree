@@ -1,4 +1,5 @@
 import { ClerkProvider } from '@clerk/nextjs';
+import { connection } from 'next/server';
 import type { Metadata, Viewport } from 'next';
 import { authMode } from '@/server/auth/mode';
 import './globals.css';
@@ -6,7 +7,8 @@ import './globals.css';
 export const metadata: Metadata = { title: 'Family tree' };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  await connection();
   const page = (
     <html lang="en">
       <body>{children}</body>

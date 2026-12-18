@@ -42,3 +42,19 @@ test('the test runner never sees real Clerk keys, whatever .env.local holds', ()
   expect(!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY).toBe(true);
   expect(authMode(process.env)).toBe('off');
 });
+
+test('the deployed release requires live Clerk keys and a canonical HTTPS origin', () => {
+  const production = {
+    FAMILY_DEPLOYMENT: 'production',
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_live_placeholder',
+    CLERK_SECRET_KEY: 'sk_live_placeholder',
+    FAMILY_APP_URL: 'https://tree.example.com',
+  };
+  expect(authMode(production)).toBe('clerk');
+  expect(() => authMode({ ...production, FAMILY_TEST_SIGN_IN: '1' })).toThrow(/disabled in production/);
+  expect(() => authMode({ ...production, NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: PK })).toThrow(/live Clerk keys/);
+  expect(() => authMode({ ...production, CLERK_SECRET_KEY: SK })).toThrow(/live Clerk keys/);
+  for (const url of ['', 'http://tree.example.com', 'https://tree.example.com/', 'https://tree.example.com/sign-up']) {
+    expect(() => authMode({ ...production, FAMILY_APP_URL: url })).toThrow(/public HTTPS origin/);
+  }
+});

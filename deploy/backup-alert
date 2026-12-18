@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "${FAMILY_ENV_FILE:-/opt/familytree/.env}"
+: "${BACKUP_HEARTBEAT_URL:?Configure the backup monitor}"
+[[ $BACKUP_HEARTBEAT_URL =~ ^https://[a-zA-Z0-9./:_-]+$ ]] || { echo 'Invalid backup monitor URL.' >&2; exit 1; }
+case ${1:-} in
+  success) suffix= ;;
+  failure) suffix=/fail ;;
+  *) exit 2 ;;
+esac
+# Keep the private ping URL out of the command line and suppress curl diagnostics
+# that could contain it. The external monitor also alerts when this host is down.
+if ! printf 'url = "%s%s"\n' "${BACKUP_HEARTBEAT_URL%/}" "$suffix" |
+  curl --config - --fail --silent --retry 3 --max-time 15 --output /dev/null; then
+  echo 'Backup monitor notification failed.' >&2
+  exit 1
+fi

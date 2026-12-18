@@ -1,0 +1,9 @@
+[Unit]
+Description=Notify Haris of a failed family tree backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=FAMILY_ENV_FILE=/opt/familytree/.env
+ExecStart=/opt/familytree/deploy/backup-alert failure

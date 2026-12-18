@@ -2,7 +2,9 @@ import { clerkMiddleware } from '@clerk/nextjs/server';
 import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { authMode } from '@/server/auth/mode';
 
-const clerk = clerkMiddleware();
+const clerk = clerkMiddleware(() => undefined, () => ({
+  authorizedParties: process.env.FAMILY_DEPLOYMENT === 'production' ? [process.env.FAMILY_APP_URL!] : undefined,
+}));
 
 /**
  * Only makes Clerk's session available to `auth()`. It decides nothing about who may see what: that is
