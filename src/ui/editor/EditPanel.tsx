@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { personDetails, saveDetail, savePersonStatus, saveRelative } from '@/app/editor/actions';
-import { availableFacts, factPayload } from '@/edit/facts';
+import { availableFacts, factPayload, isSexCode, SEX_LABELS, type SexCode } from '@/edit/facts';
 import { PARENT_LINKS, PARENT_LINK_LABELS, type Relationship } from '@/edit/relative';
 import type { ParentLink, Tree } from '@/domain/types';
 import FactActions from './FactActions';
@@ -11,6 +11,10 @@ import PersonSearch from './PersonSearch';
 
 type Details = NonNullable<Awaited<ReturnType<typeof personDetails>>>;
 type Row = Details['rows'][number];
+function SexOptions() {
+  return Object.entries(SEX_LABELS).map(([code, label]) => <option key={code} value={code}>{label}</option>);
+}
+
 type Conflict = NonNullable<Extract<Awaited<ReturnType<typeof saveDetail>>, { ok: true }>['value']['conflict']>;
 
 export function DetailPanel({ id, family }: { id: string; family?: string }) {
@@ -99,6 +103,10 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
         const label = ({ MARR: 'marriage', DIV: 'divorce', ENGA: 'engagement', NAME: 'name', BIRT: 'birth', DEAT: 'death', BURI: 'burial', CREM: 'cremation', NOTE: 'note' } as Record<string, string>)[tag];
         return <button type="button" key={tag} onClick={() => change({ index: -1, tag, label, value: '', date: '', place: '', editable: true, classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 })}>Add {label}</button>;
       })}
+      {!family && !details.rows.some((row) => row.tag === 'SEX') && <button type="button" onClick={() =>
+        change({ index: -1, tag: 'SEX', label: 'Sex', value: 'U', date: '', place: '', editable: true,
+          classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 })
+      }>Set sex</button>}
       <label>Add a fact <select value="" onChange={(event) => {
         const fact = availableFacts(!!family).find(([tag]) => tag === event.target.value);
         if (fact) change({ index: -1, tag: fact[0], label: fact[1], value: '', date: '', place: '', editable: true, classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 });
@@ -107,8 +115,8 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
       </select></label>
     </div>}
     {draft && <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      {draft.tag === 'SEX' ? <label>Sex <select value={draft.value} onChange={(event) => edit({ ...draft, value: event.target.value })}>
-        <option value="M">Male</option><option value="F">Female</option><option value="X">Other</option><option value="U">Not known</option>
+      {draft.tag === 'SEX' ? <label>Sex <select value={isSexCode(draft.value) ? draft.value : 'U'} onChange={(event) => edit({ ...draft, value: event.target.value })}>
+        <SexOptions />
       </select></label> : text ? <label>{draft.label}
         <textarea required value={draft.value} onChange={(event) => edit({ ...draft, value: event.target.value })} />
       </label> : <>
@@ -148,6 +156,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
   const attempt = useRef<{ content: string; id: string } | null>(null);
   const [relation, setRelation] = useState<Relationship>(relationship ?? 'sibling');
   const [name, setName] = useState('');
+  const [sex, setSex] = useState<SexCode>('U');
   const [family, setFamily] = useState('');
   const [excludedSiblings, setExcludedSiblings] = useState<string[]>([]);
   const [parentLink, setParentLink] = useState<ParentLink | ''>('');
@@ -167,7 +176,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
     setBusy(true);
     setMessage('');
     try {
-      const input = { anchor, relation, name, existing: existing || undefined,
+      const input = { anchor, relation, name, sex: !existing && sex !== 'U' ? sex : undefined, existing: existing || undefined,
         family: family && family !== 'unknown' ? family : undefined,
         otherParentUnknown: family === 'unknown',
         childrenToInclude: parentFamily?.children.filter((child) => !excludedSiblings.includes(child.personId)).map((child) => child.personId),
@@ -178,6 +187,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
       if (!result.ok) { setMessage(result.error); return; }
       attempt.current = null;
       setName('');
+      setSex('U');
       setExisting('');
       setSeparatePerson(false);
       setMessage('Saved.');
@@ -222,7 +232,12 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
       <option value="married">Married</option><option value="not-married">Not married</option><option value="not-stated">Not stated</option>
     </select></label>}
     {existing ? <p>Link {tree?.people.get(existing)?.name} <button type="button" onClick={() => setExisting('')}>Clear</button></p> :
-      <label>Name <input required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); setSeparatePerson(false); }} /></label>}
+      <>
+        <label>Name <input required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); setSeparatePerson(false); }} /></label>
+        <label>Sex <select value={sex} onChange={(event) => {
+          if (isSexCode(event.target.value)) setSex(event.target.value);
+        }}><SexOptions /></select></label>
+      </>}
     {message.startsWith('A person already uses') && <label><input type="checkbox" checked={separatePerson} onChange={(event) => setSeparatePerson(event.target.checked)} />Create a different person</label>}
     {anchor && <PersonSearch onSelect={setExisting} />}
     <div><button disabled={busy}>Save</button>

@@ -20,3 +20,10 @@ export function availableFacts(family: boolean) {
     .filter(([tag]) => allowedFact(tag, family))
     .sort(([, a], [, b]) => a.localeCompare(b));
 }
+
+export const SEX_LABELS = { U: 'Not known', F: 'Female', M: 'Male', X: 'Other' } as const;
+export type SexCode = keyof typeof SEX_LABELS;
+
+export function isSexCode(value: unknown): value is SexCode {
+  return typeof value === 'string' && Object.hasOwn(SEX_LABELS, value);
+}

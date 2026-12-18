@@ -3,7 +3,7 @@ import { sql, type Kysely } from 'kysely';
 import type { Database } from '@/db/schema';
 import type { ParentLink } from '@/domain/types';
 import { reverseFields, type UndoConflict } from '@/edit/reverse-fields';
-import { allowedFact, factPayload } from '@/edit/facts';
+import { allowedFact, factPayload, isSexCode, type SexCode } from '@/edit/facts';
 import { dateInput, displayDate } from '@/edit/dates';
 import { childLink, childrenIn, introducesCycle, PARENT_LINKS, type Relationship } from '@/edit/relative';
 import { personOf, storedToTree } from '@/gedcom/derive';
@@ -18,7 +18,7 @@ import { assertCan, loadStored, saveStored } from './tree';
 const unit = (tag: string, value: string): Unit => ({ dialect: '7.0', node: { tag, value, children: [] } });
 const idFor = (prefix: string) => prefix + randomUUID().replaceAll('-', '').slice(0, 19);
 type TextField = { tag: 'NAME' | 'SEX' | 'NOTE'; index: number; value: string };
-type Add = { anchor?: string; relation?: Relationship; name?: string; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; childrenToInclude?: string[]; requestId?: string; marriage?: 'married' | 'not-married' | 'not-stated' };
+type Add = { anchor?: string; relation?: Relationship; name?: string; sex?: SexCode; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; childrenToInclude?: string[]; requestId?: string; marriage?: 'married' | 'not-married' | 'not-stated' };
 
 export function detailDigest(units: Unit[]) {
   return createHash('sha256').update(JSON.stringify(units)).digest('hex');
@@ -103,7 +103,7 @@ function editUnits(baseline: Unit[], patch: DetailPatch, familyId?: string): Uni
   }
   if ('value' in patch) {
     if (familyId || !['NAME', 'SEX', 'NOTE'].includes(patch.tag) || !validText(patch.value, 4000) ||
-        (patch.tag === 'SEX' && !['M', 'F', 'X', 'U'].includes(patch.value))) throw new AccessError('Invalid detail.');
+        (patch.tag === 'SEX' && !isSexCode(patch.value))) throw new AccessError('Invalid detail.');
     const field = existing ?? unit(patch.tag, '');
     if (patch.tag === 'SEX' && !existing && units.some((u) => u.node.tag === 'SEX')) throw new AccessError('Edit the existing sex field.');
     const text = patch.value.trim();
@@ -202,6 +202,7 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
   if (!input || !Number.isSafeInteger(version) || version < 0 ||
       (input.childrenToInclude !== undefined && (!Array.isArray(input.childrenToInclude) ||
         input.childrenToInclude.length > 500 || input.childrenToInclude.some((id) => typeof id !== 'string'))) ||
+      (input.sex !== undefined && !isSexCode(input.sex)) ||
       (input.parentLink !== undefined && !PARENT_LINKS.includes(input.parentLink)) ||
       (input.marriage !== undefined && !['married', 'not-married', 'not-stated'].includes(input.marriage)) ||
       (input.anchor && !['parent', 'child', 'sibling', 'spouse'].includes(input.relation ?? '')) ||
@@ -212,6 +213,7 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
   const inputHash = createHash('sha256').update(JSON.stringify([
     input.anchor, input.relation, input.name, input.existing, input.family, input.separatePerson,
     input.parentLink, input.otherParentUnknown, input.childrenToInclude, input.marriage,
+    ...(input.sex && input.sex !== 'U' && !input.existing ? [input.sex] : []),
   ])).digest('hex');
   try {
     return await withAction(db, member, { kind: 'add', summary: 'Added or linked a relative' }, async (tx, actionId) => {
@@ -228,7 +230,11 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
         const comparable = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
         return [person.name, ...person.otherNames].some((name) => comparable(name) === comparable(input.name!));
       })) throw new AccessError('A person already uses that name. Find and link them, or confirm this is a different person.');
-      if (!existing) next.people.push({ id, placeholder: false, units: [unit('NAME', input.name!.trim())] });
+      if (!existing) {
+        const units = [unit('NAME', input.name!.trim())];
+        if (input.sex && input.sex !== 'U') units.push(unit('SEX', input.sex));
+        next.people.push({ id, placeholder: false, units });
+      }
       if (anchor) {
         const parentFamilies = childrenIn(next, anchor.id);
         const partnerFamilies = next.families.filter((f) => f.partners.some((p) => p.personId === anchor.id));

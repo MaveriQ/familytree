@@ -18,8 +18,10 @@ test('search selects a person and the context menu can open the relative form', 
   await page.getByTestId('tree').getByRole('button', { name: 'Noor Aziz', exact: true }).click({ button: 'right' });
   await page.getByRole('group', { name: 'Tree actions' }).getByRole('button', { name: 'Add relative' }).click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('New Example');
+  await page.getByRole('combobox', { name: 'Sex', exact: true }).selectOption({ label: 'Female' });
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'New Example' })).toBeVisible();
+  await expect(page.getByTestId('panel').getByRole('definition').filter({ hasText: /^Female$/ })).toBeVisible();
 });
 
 test('two editors compare conflicting names and History can review an older edit', async ({ page, browser }) => {
@@ -70,4 +72,19 @@ test('adding a sibling closes the relationship panel for the previous selection'
 
   await expect(panel.getByRole('heading', { name: 'Sibling Example' })).toBeVisible();
   await expect(panel.getByText('Relationship details', { exact: true })).toHaveCount(0);
+});
+
+test('a person added with the name only can have sex set later', async ({ page }) => {
+  await page.goto('/');
+  const panel = page.getByTestId('panel');
+  await panel.getByText('+ Add relative', { exact: true }).click();
+  await panel.getByRole('textbox', { name: 'Name', exact: true }).fill('Name Only Example');
+  await expect(panel.getByRole('combobox', { name: 'Sex', exact: true })).toHaveValue('U');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Name Only Example' })).toBeVisible();
+  await panel.getByText('Details and facts', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Set sex', exact: true }).click();
+  await panel.getByRole('combobox', { name: 'Sex', exact: true }).selectOption({ label: 'Female' });
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel.getByRole('definition').filter({ hasText: /^Female$/ })).toBeVisible();
 });
