@@ -32,7 +32,7 @@ test('two editors compare conflicting names and History can review an older edit
   try {
     for (const tab of [page, other]) {
       await tab.goto('/');
-      await tab.getByText('Details and facts', { exact: true }).click();
+      await tab.getByRole('button', { name: 'Details and facts', exact: true }).click();
       await tab.getByRole('button', { name: 'Edit Name', exact: true }).click();
     }
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('First Example');
@@ -62,11 +62,11 @@ test('two editors compare conflicting names and History can review an older edit
 test('adding a sibling closes the relationship panel for the previous selection', async ({ page }) => {
   await page.goto('/');
   const panel = page.getByTestId('panel');
-  await panel.getByText('Family links', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Family links', exact: true }).click();
   await panel.getByRole('button', { name: /· \d+ children/ }).first().click();
   await expect(panel.getByText('Relationship details', { exact: true })).toBeVisible();
 
-  await panel.getByText('+ Add relative', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Add relative', exact: true }).click();
   await panel.getByRole('textbox', { name: 'Name', exact: true }).fill('Sibling Example');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -77,12 +77,12 @@ test('adding a sibling closes the relationship panel for the previous selection'
 test('Add a fact can add and edit a person’s sex', async ({ page }) => {
   await page.goto('/');
   const panel = page.getByTestId('panel');
-  await panel.getByText('+ Add relative', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Add relative', exact: true }).click();
   await panel.getByRole('textbox', { name: 'Name', exact: true }).fill('Name Only Example');
   await expect(panel.getByRole('combobox', { name: 'Sex', exact: true })).toHaveValue('U');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Name Only Example' })).toBeVisible();
-  await panel.getByText('Details and facts', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Details and facts', exact: true }).click();
   const addFact = panel.getByRole('combobox', { name: 'Add a fact', exact: true });
   await addFact.selectOption({ label: 'Sex' });
   await panel.getByRole('combobox', { name: 'Sex', exact: true }).selectOption({ label: 'Female' });

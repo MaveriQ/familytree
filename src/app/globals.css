@@ -136,3 +136,21 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .merge-columns > div { min-width: 0; overflow-wrap: anywhere; }
 .undo-review pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
 .undo-review fieldset { min-width: 0; margin-block: .5rem; }
+
+/* Person panel: the quick actions and the editing tabs */
+.panel .primary { margin: 10px 6px 0 0; }
+.panel .more { margin-top: 10px; width: 34px; height: 34px; border: 1px solid #c3d0c6; background: #fff; border-radius: 7px; font-size: 18px; line-height: 1; color: #3e5a49; cursor: pointer; vertical-align: top; }
+.panel .more:hover { background: #eef5ef; }
+.action-tabs { margin: 14px 0 4px; }
+.action-tab-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.action-tab { border: 1px solid #c3d0c6; background: #fff; color: #2d4a39; border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.action-tab:hover { background: #eef5ef; }
+.action-tab.on { background: #e1efe5; border-color: #1f6b4a; color: #17543a; font-weight: 600; }
+.action-tab.danger { color: #a3342c; border-color: #e4c3bf; margin-left: auto; }
+.action-tab.danger:hover { background: #fbeeec; }
+.action-tab.danger.on { background: #fbeeec; border-color: #a3342c; color: #8a2a23; }
+.action-tab:focus-visible, .panel .more:focus-visible { outline: 2px solid #1f6b4a; outline-offset: 2px; }
+.action-body { margin-top: 10px; padding: 12px; border: 1px solid #d4ddd5; border-radius: 10px; background: #f8fbf8; }
+.action-body.danger { border-color: #e4c3bf; background: #fff9f8; }
+.family-links { list-style: none; margin: 0; padding: 0; }
+.family-links button { border: 0; background: none; padding: 4px 0; color: #1f6b4a; text-align: left; cursor: pointer; text-decoration: underline; }

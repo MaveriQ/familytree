@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-export const DEFAULT_PANEL_WIDTH = 300;
+export const DEFAULT_PANEL_WIDTH = 420;
 export const MIN_PANEL_WIDTH = 260;
 export const MIN_TREE_WIDTH = 300;
 export const RESIZE_HANDLE_WIDTH = 12;

@@ -21,6 +21,7 @@ import NavLinks from './NavLinks';
 import PersonPanel from './PersonPanel';
 import PanelResizeHandle, { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH, MIN_TREE_WIDTH, RESIZE_HANDLE_WIDTH } from './PanelResizeHandle';
 import TreeCanvas from './TreeCanvas';
+import ActionTabs from './ActionTabs';
 
 type Mode = 'around' | 'whole';
 
@@ -125,7 +126,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
 
   const [menu, setMenu] = useState<{ target: MenuTarget; x: number; y: number; trigger: HTMLElement } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [openEditor, setOpenEditor] = useState<{ person: string; section: 'details' | 'add' } | null>(null);
+  const [tab, setTab] = useState<{ person: string; name: string } | null>(null);
   const [openedFamily, setOpenedFamily] = useState<{ selected: string; family: string; person: string; child?: string } | null>(null);
   const familyDetail = openedFamily?.selected === selected && tree.families.has(openedFamily.family) ? openedFamily : null;
   const select = useCallback((id: string) => {
@@ -231,29 +232,30 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
           onResize={setDragPanelWidth} onCommit={(width) => store(panelWidthKey, String(width))} />
         <aside id="person-details-panel" ref={panelRef} className={`panel${panelOpen ? ' open' : ''}`} data-testid="panel">
           <PersonPanel tree={tree} personId={selected} me={me} onSelect={select} onSetMe={setMe} onHeadingClick={() => setPanelOpen((v) => !v)} open={panelOpen}>
-            <button type="button" onClick={(event) => {
+            <button type="button" className="more" aria-label="More actions" title="More actions" aria-haspopup="true" onClick={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
               openMenu({ person: selected }, box.left, box.bottom, event.currentTarget);
-            }}>More actions</button>
-            <details key={'details-' + selected} open={openEditor?.person === selected && openEditor.section === 'details' ? true : undefined}><summary>Details and facts</summary>
-              <DetailPanel id={selected} />
-            </details>
-            {can.includes('edit') && <details key={'add-' + selected} open={openEditor?.person === selected && openEditor.section === 'add' ? true : undefined}><summary>+ Add relative</summary>
-              <AddPerson tree={tree} anchor={selected} version={version} onSaved={select} />
-            </details>}
-            <details key={'family-links-' + selected}><summary>Family links</summary>
-              <ul>{[...tree.families.values()].filter((family) => family.partners.includes(selected) ||
-                family.children.some((child) => child.personId === selected)).map((family) => {
-                const child = family.children.find((link) => link.personId === selected);
-                return <li key={family.id}><button type="button" dir="auto" onClick={() => showFamily(family.id, child?.personId)}>
-                  {family.partners.map((id) => tree.people.get(id)?.name).filter(Boolean).join(' and ') || 'Parents unknown'}
-                  {' · '}{family.children.length} children
-                </button></li>;
-              })}</ul>
-            </details>
-            {can.includes('merge') && <details key={'merge-' + selected}><summary>Merge with another person</summary>
-              <MergePanel person={selected} />
-            </details>}
+            }}>⋯</button>
+            <ActionTabs
+              label="Edit this person"
+              active={tab?.person === selected ? tab.name : null}
+              onChange={(name) => setTab(name ? { person: selected, name } : null)}
+              tabs={[
+                { id: 'details', label: 'Details and facts', content: <DetailPanel key={selected} id={selected} /> },
+                ...(can.includes('edit') ? [{ id: 'add', label: 'Add relative', content: <AddPerson key={selected} tree={tree} anchor={selected} version={version} onSaved={select} /> }] : []),
+                { id: 'links', label: 'Family links', content: (
+                  <ul className="family-links">{[...tree.families.values()].filter((family) => family.partners.includes(selected) ||
+                    family.children.some((child) => child.personId === selected)).map((family) => {
+                    const child = family.children.find((link) => link.personId === selected);
+                    return <li key={family.id}><button type="button" dir="auto" onClick={() => showFamily(family.id, child?.personId)}>
+                      {family.partners.map((id) => tree.people.get(id)?.name).filter(Boolean).join(' and ') || 'Parents unknown'}
+                      {' · '}{family.children.length} children
+                    </button></li>;
+                  })}</ul>) },
+                ...(can.includes('merge') ? [{ id: 'merge', label: 'Merge', content: <MergePanel key={selected} person={selected} /> }] : []),
+                ...(can.includes('edit') ? [{ id: 'remove', label: 'Delete…', danger: true, content: <RemovalPanel key={selected} target={{ person: selected }} /> }] : []),
+              ]}
+            />
             {familyDetail && <details open key={JSON.stringify([familyDetail.family, familyDetail.child])}>
               <summary>Relationship details</summary>
               <p dir="auto">{currentFamily?.partners.map((id) => tree.people.get(id)?.name).filter(Boolean).join(' and ') || 'Parents unknown'}</p>
@@ -265,9 +267,6 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
                   current={child.link} name={tree.people.get(child.personId)?.name ?? 'Unknown'} version={version} />)}
               {can.includes('edit') && familyDetail.child && <RemovalPanel key={familyDetail.child}
                 target={{ person: familyDetail.child, family: familyDetail.family, link: 'child' }} />}
-            </details>}
-            {can.includes('edit') && <details key={'remove-' + selected}><summary>Delete person…</summary>
-              <RemovalPanel target={{ person: selected }} />
             </details>}
             {explain && <Explanation tree={tree} familyId={explain} />}
           </PersonPanel>
@@ -290,8 +289,8 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
             <strong dir="auto">{tree.people.get(id)?.name}</strong>
             <button type="button" onClick={() => { select(id); setPanelOpen(true); closeMenu(true); }}>View details</button>
             {can.includes('edit') && <>
-              <button type="button" onClick={() => { select(id); setPanelOpen(true); setOpenEditor({ person: id, section: 'details' }); closeMenu(true); }}>Edit details</button>
-              <button type="button" onClick={() => { select(id); setPanelOpen(true); setOpenEditor({ person: id, section: 'add' }); closeMenu(true); }}>Add relative</button>
+              <button type="button" onClick={() => { select(id); setPanelOpen(true); setTab({ person: id, name: 'details' }); closeMenu(true); }}>Edit details</button>
+              <button type="button" onClick={() => { select(id); setPanelOpen(true); setTab({ person: id, name: 'add' }); closeMenu(true); }}>Add relative</button>
             </>}
             {can.includes('members') && <button type="button" onClick={() => {
               closeMenu(true);

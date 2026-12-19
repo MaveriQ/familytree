@@ -8,7 +8,7 @@ type Pt = [number, number];
 const JUNCTION = 8;
 
 interface ElkSection { startPoint: { x: number; y: number }; endPoint: { x: number; y: number }; bendPoints?: { x: number; y: number }[] }
-interface ElkNode { id: string; x?: number; y?: number; width?: number; height?: number; children?: ElkNode[]; edges?: ElkEdge[] }
+interface ElkNode { id: string; layoutOptions?: Record<string, string>; x?: number; y?: number; width?: number; height?: number; children?: ElkNode[]; edges?: ElkEdge[] }
 interface ElkEdge { id: string; sources: string[]; targets: string[]; sections?: ElkSection[] }
 
 const pathOf = (e: ElkEdge): Pt[] => {
@@ -44,10 +44,60 @@ function simplify(points: Pt[], keep?: Pt): Pt[] {
   return out;
 }
 
+/**
+ * The generation of everyone: 0 for the oldest line, one more for each step down.
+ * - Partners share a generation (a spouse who married in joins the partner's line).
+ * - Children of the same family share one, so brothers, sisters and their cousins stay level.
+ * - Children are always below their parents.
+ * Whoever has nobody recorded above them is then moved down to sit just above their own children, so a line
+ * whose ancestry is known further back does not pull its cousins out of step.
+ */
+export function generations(tree: Tree): Map<string, number> {
+  const parent = new Map<string, string>();
+  const find = (x: string): string => { let r = x; while (parent.get(r) !== r) r = parent.get(r)!; for (let n = x; n !== r;) { const next = parent.get(n)!; parent.set(n, r); n = next; } return r; };
+  const join = (a: string, b: string) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
+  for (const p of tree.people.keys()) parent.set(p, p);
+  const fams = [...tree.families.values()].map((f) => ({
+    partners: f.partners.filter((p) => parent.has(p)), kids: f.children.map((c) => c.personId).filter((c) => parent.has(c)),
+  }));
+  for (const f of fams) for (const p of f.partners.slice(1)) join(f.partners[0], p);
+  // Brothers and sisters are only levelled when that does not put someone level with their own parent
+  // (an uncle who marries his niece is the usual case), so a partner link always wins.
+  const wouldTangle = (a: string, b: string) => {
+    const ra = find(a), rb = find(b), merged = (x: string) => { const r = find(x); return r === ra || r === rb ? 'm' : r; };
+    return fams.some((f) => f.partners.length > 0 && f.kids.some((k) => merged(f.partners[0]) === merged(k)));
+  };
+  for (const f of fams) for (const k of f.kids.slice(1)) if (find(f.kids[0]) !== find(k) && !wouldTangle(f.kids[0], k)) join(f.kids[0], k);
+  // one step down, from a generation group to the group of its children
+  const down: [string, string][] = [];
+  for (const f of fams) if (f.partners.length && f.kids.length) down.push([find(f.partners[0]), find(f.kids[0])]);
+
+  const level = new Map<string, number>();
+  for (const p of tree.people.keys()) level.set(find(p), 0);
+  // Levels only move down, so this settles; the cap stops a person who is their own ancestor from looping.
+  for (let pass = 0, changed = true; changed && pass <= level.size + 1; pass++) {
+    changed = false;
+    for (const [from, to] of down) if (from !== to && level.get(to)! <= level.get(from)!) { level.set(to, level.get(from)! + 1); changed = true; }
+  }
+  const hasParents = new Set(down.map(([, to]) => to));
+  const lowestChild = new Map<string, number>();
+  for (const [from, to] of down) if (from !== to) lowestChild.set(from, Math.min(lowestChild.get(from) ?? Infinity, level.get(to)!));
+  for (const [g, below] of lowestChild) if (!hasParents.has(g) && below - 1 > level.get(g)!) level.set(g, below - 1);
+
+  const gen = new Map<string, number>();
+  for (const p of tree.people.keys()) gen.set(p, level.get(find(p))!);
+  return gen;
+}
+
+/** ELK reads the vertical position as the layer to use; the gap is wide enough that layers never merge. */
+const LAYER_Y = 1000;
+
 export async function layoutWhole(tree: Tree): Promise<Layout> {
   const children: ElkNode[] = [];
   const edges: ElkEdge[] = [];
-  for (const p of tree.people.keys()) children.push({ id: `p:${p}`, width: BOX.w, height: BOX.h });
+  const gen = generations(tree);
+  // a person is on layer 2 × generation; the junction under their family is on the odd layer between
+  for (const p of tree.people.keys()) children.push({ id: `p:${p}`, width: BOX.w, height: BOX.h, x: 0, y: 2 * gen.get(p)! * LAYER_Y });
 
   interface Fam { id: string; partners: string[]; kids: { id: string; dashed: boolean }[]; label: ReturnType<typeof labelSize> & { text: string } | null }
   const fams: Fam[] = [];
@@ -62,7 +112,8 @@ export async function layoutWhole(tree: Tree): Promise<Layout> {
       if (cl) { const text = (f.coupleStatus === 'married' ? 'married · ' : '') + cl; label = { text, ...labelSize(text, 2) }; }
     }
     fams.push({ id: f.id, partners, kids, label });
-    children.push({ id: `j:${f.id}`, width: label ? label.w : JUNCTION, height: label ? label.h : JUNCTION });
+    const top = Math.max(0, ...partners.map((p) => gen.get(p)!), ...(partners.length ? [] : kids.map((k) => gen.get(k.id)! - 1)));
+    children.push({ id: `j:${f.id}`, width: label ? label.w : JUNCTION, height: label ? label.h : JUNCTION, x: 0, y: (2 * top + 1) * LAYER_Y });
     for (const p of partners) edges.push({ id: `e:${f.id}:p:${p}`, sources: [`p:${p}`], targets: [`j:${f.id}`] });
     for (const k of kids) edges.push({ id: `e:${f.id}:c:${k.id}`, sources: [`j:${f.id}`], targets: [`p:${k.id}`] });
   }
@@ -73,6 +124,7 @@ export async function layoutWhole(tree: Tree): Promise<Layout> {
     layoutOptions: {
       'elk.algorithm': 'layered',
       'elk.direction': 'DOWN',
+      'elk.layered.layering.strategy': 'INTERACTIVE',
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.spacing.nodeNode': '24',
       'elk.layered.spacing.nodeNodeBetweenLayers': '60',
