@@ -136,7 +136,7 @@ export function focusMembers(tree: Tree, selected: string, opened: Set<string>):
     const ps = partnersOf(tree, p).filter((q) => !accounted(q));
     const kids = childrenOf(tree, p).filter((q) => !accounted(q));
     const below: string[] = [];
-    if (ps.length) below.push(ps.length === 1 ? 'partner' : `${ps.length} partners`);
+    if (ps.length) below.push(ps.length === 1 ? 'spouse' : `${ps.length} spouses`);
     if (kids.length) below.push(kids.length === 1 ? '1 child' : `${kids.length} children`);
     if (below.length) pills.push({ personId: p, side: 'below', text: `▼ ${below.join(' and ')}` });
   }

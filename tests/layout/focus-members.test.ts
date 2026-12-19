@@ -12,7 +12,7 @@ test('cousins around Adam', () => {
 });
 test('pills', () => {
   const m = focusMembers(cousins, 'Tariq', none);
-  expect(m.pills).toContainEqual({ personId: 'Adam', side: 'below', text: '▼ partner and 1 child' });
+  expect(m.pills).toContainEqual({ personId: 'Adam', side: 'below', text: '▼ spouse and 1 child' });
 });
 test('a large group folds, but not someone married within the view', () => {
   const m = focusMembers(bigFamily, 'Adam', none);
@@ -29,7 +29,7 @@ test('half-siblings, from both sides', () => {
   expect(Object.fromEntries(yan.rows)).toEqual({ Yan: 0, Zed: 0, Aida: -1 });
   expect(yan.pills).toHaveLength(2);
   expect(yan.pills).toEqual(expect.arrayContaining([
-    { personId: 'Zed', side: 'above', text: '▲ parent' }, { personId: 'Aida', side: 'below', text: '▼ partner' }]));
+    { personId: 'Zed', side: 'above', text: '▲ parent' }, { personId: 'Aida', side: 'below', text: '▼ spouse' }]));
   const zed = focusMembers(halfSiblings, 'Zed', none);
   expect(Object.fromEntries(zed.rows)).toEqual({ Zed: 0, Yan: 0, Sami: -1, Aida: -1 });
   expect(zed.pills).toEqual([]);
