@@ -226,3 +226,69 @@ test('the narrowest panel fits long names and the relative form', async ({ page 
   await expect(panel.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
   expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
 });
+
+const canvasZoom = (page: Page) => page.locator('.react-flow__viewport').evaluate((element) =>
+  new DOMMatrix(getComputedStyle(element).transform).a);
+
+test('desktop trackpad pinches zoom in and out over a person', async ({ page }) => {
+  await page.goto('/');
+  const adam = box(page, 'Adam Aziz');
+  const initial = await canvasZoom(page);
+  const wheel = (deltaY: number) => adam.dispatchEvent('wheel', {
+    deltaY, ctrlKey: true, bubbles: true, cancelable: true,
+  });
+
+  await wheel(-80);
+  await expect.poll(() => canvasZoom(page)).toBeGreaterThan(initial);
+  const zoomed = await canvasZoom(page);
+  await wheel(80);
+  await expect.poll(() => canvasZoom(page)).toBeLessThan(zoomed);
+});
+
+test('Safari trackpad gesture events zoom the canvas', async ({ page }) => {
+  await page.goto('/');
+  const adam = box(page, 'Adam Aziz');
+  const initial = await canvasZoom(page);
+  const gesture = (type: string, scale: number) => adam.evaluate((element, { type, scale }) => {
+    const rect = element.getBoundingClientRect();
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 });
+    Object.defineProperty(event, 'scale', { value: scale });
+    return element.dispatchEvent(event);
+  }, { type, scale });
+
+  expect(await gesture('gesturestart', 1)).toBe(false);
+  expect(await gesture('gesturechange', 1.25)).toBe(false);
+  await expect.poll(() => canvasZoom(page)).toBeGreaterThan(initial);
+  const zoomed = await canvasZoom(page);
+  await gesture('gesturechange', 0.85);
+  await expect.poll(() => canvasZoom(page)).toBeLessThan(zoomed);
+  await gesture('gestureend', 0.85);
+});
+
+test.describe('touchscreen gestures', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('pinches that start on a person zoom the tree in and out', async ({ page, context }) => {
+    await page.goto('/');
+    const person = (await box(page, 'Adam Aziz').boundingBox())!;
+    const x = Math.round(person.x + person.width / 2);
+    const y = Math.round(person.y + person.height / 2);
+    const client = await context.newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove', distance: number) => client.send('Input.dispatchTouchEvent', {
+      type, touchPoints: [{ x: x - distance, y, id: 0 }, { x: x + distance, y, id: 1 }],
+    });
+
+    const initial = await canvasZoom(page);
+    await touch('touchStart', 20);
+    await touch('touchMove', 42);
+    await expect.poll(() => canvasZoom(page)).toBeGreaterThan(initial);
+    const zoomed = await canvasZoom(page);
+    await touch('touchMove', 16);
+    await expect.poll(() => canvasZoom(page)).toBeLessThan(zoomed);
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+    await page.getByRole('button', { name: 'Fit', exact: true }).tap();
+    await box(page, 'Noor Aziz').tap();
+    await expect(page.getByRole('heading', { name: 'Noor Aziz' })).toBeVisible();
+  });
+});

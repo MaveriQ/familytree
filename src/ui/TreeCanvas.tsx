@@ -9,6 +9,8 @@ import { BOX, type Layout } from '@/layout/types';
 
 const SEX_COLOUR: Record<Sex, string> = { male: '#d9eafa', female: '#f8dce9', other: '#ffffff', unknown: '#ffffff' };
 const MIN_START_ZOOM = 0.7;
+const MIN_ZOOM = 0.05;
+const MAX_ZOOM = 2;
 
 interface Handlers {
   onSelect: (id: string) => void;
@@ -30,7 +32,7 @@ function PersonNode({ data }: NodeProps) {
   return (
     <button
       type="button"
-      className={`box nopan${d.placeholder ? ' placeholder' : ''}${d.selected ? ' selected' : ''}`}
+      className={`box${d.placeholder ? ' placeholder' : ''}${d.selected ? ' selected' : ''}`}
       style={{ background: d.placeholder ? '#fff' : SEX_COLOUR[d.sex] }}
       data-person={d.id}
       dir="auto"
@@ -51,18 +53,18 @@ function PersonNode({ data }: NodeProps) {
 function FoldNode({ data }: NodeProps) {
   const d = data as FoldData;
   const h = useContext(HandlersContext);
-  return <button type="button" className="fold nopan" onClick={() => h.onOpenFold(d.key)}>{d.label}</button>;
+  return <button type="button" className="fold" onClick={() => h.onOpenFold(d.key)}>{d.label}</button>;
 }
 function PillNode({ data }: NodeProps) {
   const d = data as PillData;
   const h = useContext(HandlersContext);
-  return <button type="button" className="pill nopan" onClick={() => h.onSelect(d.personId)}>{d.text}</button>;
+  return <button type="button" className="pill" onClick={() => h.onSelect(d.personId)}>{d.text}</button>;
 }
 function LabelNode({ data }: NodeProps) {
   const d = data as LabelData;
   const h = useContext(HandlersContext);
   return (
-    <button type="button" className={`tlabel nopan${d.related ? ' related' : ''}`} data-family={d.familyId} onClick={() => h.onOpenCouple?.(d.familyId)}>
+    <button type="button" className={`tlabel${d.related ? ' related' : ''}`} data-family={d.familyId} onClick={() => h.onOpenCouple?.(d.familyId)}>
       {d.lines.length === 1 ? d.lines[0] : d.lines.map((l, i) => <span key={i}>{l}</span>)}
     </button>
   );
@@ -147,7 +149,7 @@ function Viewport({ layout, selected, viewKey, homePerson, onSelect }: {
   };
 
   return (
-    <div className="canvas-tools" ref={toolsRef}>
+    <div className="canvas-tools nopan" ref={toolsRef}>
       <button type="button" onClick={() => void zoomIn()}>Zoom in</button>
       <button type="button" onClick={() => void zoomOut()}>Zoom out</button>
       <button type="button" onClick={fitAll}>Fit</button>
@@ -178,6 +180,46 @@ export interface TreeCanvasProps {
 
 function Inner({ tree, layout, selected, homePerson, onSelect, onOpenFold, onOpenCouple, onMenu, onCloseMenu, viewKey }: TreeCanvasProps): ReactNode {
   const flow = useReactFlow();
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const pinch = useRef({ touching: false, start: null as { zoom: number; x: number; y: number } | null });
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const state = pinch.current;
+    const trackTouch = (event: TouchEvent) => { state.touching = event.touches.length > 0; };
+    const start = (event: Event) => {
+      if (state.touching) return;
+      event.preventDefault();
+      state.start = flow.getViewport();
+    };
+    const change = (event: Event) => {
+      const gesture = state.start;
+      if (!gesture || state.touching) return;
+      const { scale, clientX, clientY } = event as MouseEvent & { scale: number };
+      if (!Number.isFinite(scale) || scale <= 0) return;
+      event.preventDefault();
+      const bounds = canvas.getBoundingClientRect();
+      const x = clientX - bounds.left;
+      const y = clientY - bounds.top;
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, gesture.zoom * scale));
+      const ratio = zoom / gesture.zoom;
+      void flow.setViewport({ zoom, x: x - (x - gesture.x) * ratio, y: y - (y - gesture.y) * ratio });
+    };
+    const end = () => { state.start = null; };
+
+    // Desktop Safari also reports trackpad pinches as gesture events.
+    const touchEvents = ['touchstart', 'touchend', 'touchcancel'] as const;
+    for (const type of touchEvents) canvas.addEventListener(type, trackTouch, { capture: true, passive: true });
+    canvas.addEventListener('gesturestart', start, { passive: false });
+    canvas.addEventListener('gesturechange', change, { passive: false });
+    canvas.addEventListener('gestureend', end);
+    return () => {
+      for (const type of touchEvents) canvas.removeEventListener(type, trackTouch, true);
+      canvas.removeEventListener('gesturestart', start);
+      canvas.removeEventListener('gesturechange', change);
+      canvas.removeEventListener('gestureend', end);
+    };
+  }, [flow]);
   const nodes = useMemo<Node[]>(() => {
     const out: Node[] = [];
     const place = (id: string, type: string, x: number, y: number, w: number, h: number, data: object) =>
@@ -197,6 +239,8 @@ function Inner({ tree, layout, selected, homePerson, onSelect, onOpenFold, onOpe
   return (
     <HandlersContext.Provider value={{ onSelect, onOpenFold, onOpenCouple, onMenu }}>
       <ReactFlow
+        ref={canvasRef}
+        style={{ touchAction: 'none' }}
         onMoveStart={onCloseMenu}
         onContextMenu={(event) => {
           const origin = event.target;
@@ -219,8 +263,9 @@ function Inner({ tree, layout, selected, homePerson, onSelect, onOpenFold, onOpe
         elementsSelectable={false}
         nodesFocusable={false}
         edgesFocusable={false}
-        minZoom={0.05}
-        maxZoom={2}
+        minZoom={MIN_ZOOM}
+        maxZoom={MAX_ZOOM}
+        zoomOnPinch
         zoomOnDoubleClick={false}
       >
         <ViewportPortal>
