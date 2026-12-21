@@ -6,7 +6,7 @@ import { reverseFields, type UndoConflict } from '@/edit/reverse-fields';
 import { allowedFact, factPayload, isSexCode, type SexCode } from '@/edit/facts';
 import { dateInput, displayDate } from '@/edit/dates';
 import { childLink, childrenIn, introducesCycle, PARENT_LINKS, type Relationship } from '@/edit/relative';
-import { personOf, storedToTree } from '@/gedcom/derive';
+import { coupleStatusOf, personOf, storedToTree } from '@/gedcom/derive';
 import { FACT_LABELS } from '@/gedcom/labels';
 import type { Node, Unit } from '@/gedcom/node';
 import { accessFor, type Member } from '../access';
@@ -216,7 +216,7 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
     ...(input.sex && input.sex !== 'U' && !input.existing ? [input.sex] : []),
   ])).digest('hex');
   try {
-    return await withAction(db, member, { kind: 'add', summary: 'Added or linked a relative' }, async (tx, actionId) => {
+    return await withAction(db, member, { kind: 'add', summary: 'Added the first person' }, async (tx, actionId) => {
       const before = await loadStored(tx);
       const next = structuredClone(before);
       const anchor = next.people.find((p) => p.id === input.anchor);
@@ -306,6 +306,10 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
             }
           }
         }
+        const relation = input.relation === 'spouse' && coupleStatusOf(family) !== 'married'
+          ? 'partner' : input.relation;
+        const summary = `${existing ? 'Linked' : 'Added'} ${relation} of ${personOf(anchor).name}`;
+        await tx.updateTable('actions').set({ summary }).where('id', '=', actionId).execute();
       }
       await saveStored(tx, before, next);
       if (requestId) await tx.insertInto('editor_requests').values({

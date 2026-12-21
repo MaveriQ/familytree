@@ -3,6 +3,7 @@ import type { Database } from '@/db/schema';
 import type { Member } from '../access';
 import { accessFor } from '../access';
 import { assertCan } from './tree';
+import { LEGACY_ADD_SUMMARY, legacyAddSummaries } from './legacy-add-history';
 
 export interface HistoryEntry { actionId: number; at: Date; memberName: string; kind: string; summary: string; changes: number; reversedBy: number | null }
 
@@ -12,20 +13,31 @@ const entries = (d: Kysely<Database>) => d.selectFrom('actions').innerJoin('memb
   sql<number>`(select count(*) from changes c where c.action_id = actions.id)`.as('changes'),
 ]);
 
+async function describeLegacyAdds(d: Kysely<Database>, rows: HistoryEntry[]): Promise<HistoryEntry[]> {
+  const ids = rows.filter((row) => row.kind === 'add' && row.summary === LEGACY_ADD_SUMMARY).map(({ actionId }) => actionId);
+  const summaries = await legacyAddSummaries(d, ids);
+  return rows.map((row) => {
+    const summary = summaries.get(String(row.actionId));
+    return summary ? { ...row, summary } : row;
+  });
+}
+
 /** Access changes (who was invited, removed, or given another role) are listed for owners only. */
 const canSeeAccess = (member: Member) => accessFor(member, { people: new Map(), families: new Map() }).can('members');
 
 export async function listHistory(d: Kysely<Database>, member: Member, limit = 100): Promise<HistoryEntry[]> {
   assertCan(member, 'history');
   const q = entries(d);
-  return (canSeeAccess(member) ? q : q.where('actions.kind', '<>', 'access')).orderBy('actions.id', 'desc').limit(limit).execute();
+  const rows = await (canSeeAccess(member) ? q : q.where('actions.kind', '<>', 'access')).orderBy('actions.id', 'desc').limit(limit).execute();
+  return describeLegacyAdds(d, rows);
 }
 
 /** Actions that changed this person, or their links to families, newest first. */
 export async function personHistory(d: Kysely<Database>, member: Member, personId: string): Promise<HistoryEntry[]> {
   assertCan(member, 'history');
-  return entries(d).where(sql<boolean>`exists (select 1 from changes c where c.action_id = actions.id and (
+  const rows = await entries(d).where(sql<boolean>`exists (select 1 from changes c where c.action_id = actions.id and (
     (c.table_name = 'people' and c.row_key->>'id' = ${personId}) or
     (c.table_name in ('family_partners','family_children') and c.row_key->>'person_id' = ${personId})))`)
     .orderBy('actions.id', 'desc').execute();
+  return describeLegacyAdds(d, rows);
 }

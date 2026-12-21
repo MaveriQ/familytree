@@ -3,8 +3,9 @@ import { writeGedcom } from '@/gedcom/write';
 import { parseGedcom } from '@/gedcom/parse';
 import { toStored } from '@/gedcom/store';
 import { latestActionId } from '@/server/dal/action';
-import { addRelative } from '@/server/dal/editor';
+import { addRelative, detailsFor, patchDetail } from '@/server/dal/editor';
 import { changeParentLink } from '@/server/dal/family';
+import { listHistory, personHistory } from '@/server/dal/history';
 import { loadStored } from '@/server/dal/tree';
 import { undoLatest } from '@/server/dal/undo';
 import { migratedEmptyDb, owner } from './helpers';
@@ -22,6 +23,13 @@ test('step-parent adoption retains the birth family and survives both GEDCOM exp
   expect(couple.units[0].node).toMatchObject({ tag: 'NO', value: 'MARR' });
   await addRelative(db, actor, { anchor: parent, relation: 'child', family: couple.id, existing: child, parentLink: 'adopted' }, await version());
   await expect(changeParentLink(db, actor, couple.id, child, 'birth', await version())).rejects.toThrow('already has a recorded birth family');
+  expect((await listHistory(db, actor)).map(({ summary }) => summary)).toEqual([
+    'Linked child of Parent Example',
+    'Added partner of Parent Example',
+    'Added child of Parent Example',
+    'Added the first person',
+  ]);
+
 
   for (const dialect of ['5.5.1', '7.0'] as const) {
     const roundTrip = toStored(parseGedcom(writeGedcom(await loadStored(db), dialect).text)).stored;
@@ -43,6 +51,7 @@ test('other parent unknown keeps a child out of the known couple family', async 
   expect(tree.families.find((family) => family.children.some((link) => link.personId === child))
     ?.partners.map((partner) => partner.personId)).toEqual([parent]);
   expect(tree.families.find((family) => family.partners.length === 2)?.children).toEqual([]);
+  expect((await listHistory(db, actor))[1].summary).toBe('Added spouse of Parent Example');
 });
 
 test('adding a parent to one sibling keeps the other in the original family', async () => {
@@ -132,4 +141,31 @@ test('creating a relative stores the chosen sex and linking an existing person p
   const people = (await loadStored(db)).people.map(personOf);
   expect(people.find(({ id }) => id === first)?.sex).toBe('unknown');
   expect(people.find(({ id }) => id === second)?.sex).toBe('female');
+});
+
+
+test('legacy history recovers relationships and historical names without guessing the anchor', async () => {
+  const db = await migratedEmptyDb();
+  const version = () => latestActionId(db);
+  const anchor = await addRelative(db, actor, { name: 'Original Example' }, 0);
+  const spouse = await addRelative(db, actor, { anchor, relation: 'spouse', name: 'Spouse Example' }, await version());
+  const child = await addRelative(db, actor, { anchor, relation: 'child', name: 'Child Example' }, await version());
+  await addRelative(db, actor, { anchor, relation: 'child', name: 'Another Example', otherParentUnknown: true }, await version());
+  const legacy = 'Added or linked a relative';
+  await db.updateTable('actions').set({ summary: legacy }).where('kind', '=', 'add').execute();
+  const token = (await detailsFor(db, actor, anchor))!.token!;
+  await patchDetail(db, actor, anchor, undefined, token, { tag: 'NAME', index: 0, value: 'Renamed Example' });
+
+  const history = await listHistory(db, actor);
+  expect(history.filter(({ kind }) => kind === 'add').map(({ summary }) => summary)).toEqual([
+    'Added child of Original Example',
+    'Added child of Original Example and Spouse Example',
+    'Added spouse of Original Example',
+    'Added the first person',
+  ]);
+  expect((await personHistory(db, actor, spouse)).find(({ summary }) => summary.startsWith('Added spouse'))?.summary)
+    .toBe('Added spouse of Original Example');
+  expect((await personHistory(db, actor, child))[0].summary).toBe('Added child of Original Example and Spouse Example');
+  expect((await db.selectFrom('actions').select('summary').where('kind', '=', 'add').execute())
+    .every(({ summary }) => summary === legacy)).toBe(true);
 });
