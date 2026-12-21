@@ -23,6 +23,8 @@ import PanelResizeHandle, { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH, MIN_TREE_WIDTH
 import TreeCanvas from './TreeCanvas';
 import ActionTabs, { type ActionTab } from './ActionTabs';
 
+import { defaultViewKey, selfKey, store, useStored } from './tree-preferences';
+
 type Mode = 'around' | 'whole';
 
 function Explanation({ tree, familyId }: { tree: Tree; familyId: string }) {
@@ -62,22 +64,11 @@ function Explanation({ tree, familyId }: { tree: Tree; familyId: string }) {
   );
 }
 
-const subscribe = (notify: () => void) => {
-  window.addEventListener('storage', notify);
-  window.addEventListener('familytree-storage', notify);
-  return () => { window.removeEventListener('storage', notify); window.removeEventListener('familytree-storage', notify); };
-};
-const useStored = (key: string) => useSyncExternalStore(subscribe, () => window.localStorage.getItem(key), () => null);
-const store = (key: string, value: string | null) => {
-  if (value === null) window.localStorage.removeItem(key); else window.localStorage.setItem(key, value);
-  window.dispatchEvent(new Event('familytree-storage'));
-};
-
 export default function TreeApp({ data, start, checks: problems, storeKey, can, notice, account, requestedPerson, version }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode; requestedPerson?: string; version: number }) {
   const router = useRouter();
   const [editorMessage, setEditorMessage] = useState('');
   const baseTree = useMemo(() => fromData(data), [data]);
-  const meKey = `familytree.me.${storeKey}`;
+  const meKey = selfKey(storeKey);
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const savedMe = useStored(meKey);
   const panelWidthKey = `familytree.panel-width.${storeKey}`;
@@ -89,7 +80,9 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
   const tree = baseTree;
   const [picked, setPicked] = useState<string | null>(null);
   const selected = picked && baseTree.people.has(picked) ? picked : requestedPerson && baseTree.people.has(requestedPerson) ? requestedPerson : me ?? start;
-  const [mode, setMode] = useState<Mode>('around');
+  const defaultView = useStored(defaultViewKey(storeKey));
+  const [viewOverride, setMode] = useState<Mode | null>(null);
+  const mode = viewOverride ?? (defaultView === 'whole' ? 'whole' : 'around');
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const [explain, setExplain] = useState<string | null>(null);
   const [showProblems, setShowProblems] = useState(false);
@@ -110,11 +103,6 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => { panelRef.current?.scrollTo({ top: 0 }); }, [selected]); // a new person starts at the top
   useEffect(() => { if (explain) panelRef.current?.querySelector('.explain')?.scrollIntoView({ block: 'nearest' }); }, [explain]);
-
-  const setMe = (id: string | null) => {
-    setPicked(selected); // keep looking at the same person
-    store(meKey, id);
-  };
 
   const around = useMemo(() => layoutFocus(tree, selected, opened), [tree, selected, opened]);
   useEffect(() => {
@@ -247,8 +235,6 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
               }}>⋯</button>
             }>
             <ActionTabs
-              isMe={me === selected}
-              onToggleMe={() => setMe(me === selected ? null : selected)}
               active={tab?.person === selected ? tab.name : null}
               onChange={(name) => setTab(name ? { person: selected, name } : null)}
               tabs={[
@@ -310,9 +296,6 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
                 if (result.ok) router.refresh();
               }).catch(() => setEditorMessage('The starting person could not be saved.'));
             }}>Set as starting person</button>}
-            <button type="button" onClick={() => { store(meKey, me === id ? null : id); select(id); closeMenu(true); }}>
-              {me === id ? 'Clear This is me' : 'This is me'}
-            </button>
             {can.includes('merge') && <button type="button" onClick={() => openPersonAction(id, 'merge')}>Merge…</button>}
             {can.includes('edit') && <button type="button" className="warn" onClick={() => openPersonAction(id, 'remove')}>Delete…</button>}
           </>;

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './sign-in';
+import { chooseSelf } from './settings-helpers';
 
 test.beforeEach(({ context }) => signIn(context, 'owner'));
 
@@ -14,7 +15,7 @@ test('opens on a person and moves', async ({ page }) => {
 });
 test('relationship to me survives a reload', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'This is me' }).click();
+  await chooseSelf(page, 'Adam Aziz');
   await page.reload();
   await box(page, 'Salma Aziz').click();
   await expect(page.getByText("your mother's sister")).toBeVisible();
@@ -42,7 +43,7 @@ test('switching views', async ({ page }) => {
 });
 test('marriages are not assumed, and there is no switch for them', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'This is me' }).click();
+  await chooseSelf(page, 'Adam Aziz');
   await box(page, 'یوسف خان').click();
   await expect(page.getByText("your mother's sister's partner")).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show them as married' })).toHaveCount(0);
@@ -132,7 +133,7 @@ test('a way back to a readable size after Fit', async ({ page }) => {
 test('no denial for someone with no calculated relationship', async ({ page }) => {
   await page.goto('/');
   await box(page, 'یوسف خان').click();
-  await page.getByRole('button', { name: 'This is me' }).click();
+  await chooseSelf(page, 'یوسف خان');
   const panel = page.getByTestId('panel');
   await panel.getByRole('button', { name: 'Noor Aziz' }).click();
   await panel.getByRole('button', { name: 'Adam Aziz' }).click();

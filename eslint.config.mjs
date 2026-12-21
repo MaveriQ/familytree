@@ -8,7 +8,7 @@ const clerkAny = { group: ["@clerk/*"], message: "Only src/server/auth, src/prox
 const clerkServer = { group: ["@clerk/nextjs/server", "@clerk/backend", "@clerk/backend/*", "@clerk/nextjs/internal", "@clerk/shared", "@clerk/shared/*"], message: "Only src/server/auth and src/proxy.ts talk to Clerk's server side." };
 const operator = { group: ["**/dal/operator", "./operator"], message: "The operator write path is for the owner command only." };
 const claim = { group: ["**/dal/members", "./members"], importNames: ["claimLocalOwner"], message: "The owner claim is for scripts/claim-owner.ts only." };
-const clerkUi = { name: "@clerk/nextjs", message: "Only the layout, the sign-in pages, AccountButton and SwitchAccount use Clerk's components." };
+const clerkUi = { name: "@clerk/nextjs", message: "Only the layout, the sign-in pages, ClerkAccountButton and SwitchAccount use Clerk's components." };
 const restrict = (patterns, paths = []) => ({ rules: { "no-restricted-imports": ["error", { patterns, paths }] } });
 // Dynamic imports of the same modules, which no-restricted-imports does not see.
 const noDynamic = { "no-restricted-syntax": ["error", { selector: "ImportExpression[source.value=/(dal\\/(members|operator)|@clerk\\/)/]", message: "Import this statically from an allowed place." }] };
@@ -39,7 +39,7 @@ const eslintConfig = defineConfig([
   },
   {
     // Clerk's components, in the few files that show them.
-    files: ["src/app/layout.tsx", "src/app/sign-in/**/*.tsx", "src/app/sign-up/**/*.tsx", "src/ui/AccountButton.tsx", "src/ui/SwitchAccount.tsx"],
+    files: ["src/app/layout.tsx", "src/app/sign-in/**/*.tsx", "src/app/sign-up/**/*.tsx", "src/ui/ClerkAccountButton.tsx", "src/ui/SwitchAccount.tsx"],
     ...restrict([db, clerkServer, operator, claim]),
   },
   globalIgnores([

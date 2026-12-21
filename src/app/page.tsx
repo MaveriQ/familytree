@@ -23,6 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
   if (page.kind === 'empty') {
     return (
       <main className="message">
+        <div className="account"><AccountButton /></div>
         <h1>There is no family tree yet</h1>
         <PersonSearch />
         {page.canEdit && <details><summary>Add the first person</summary><AddPerson version={page.version} /></details>}
