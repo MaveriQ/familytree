@@ -204,6 +204,10 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
         '--resize-handle-width': `${RESIZE_HANDLE_WIDTH}px`,
       } as CSSProperties}>
         <div className="canvas">
+          <div className="tree-counts" role="group" aria-label="Tree totals">
+            <span>{tree.people.size} {tree.people.size === 1 ? 'person' : 'people'}</span>
+            <span>{tree.families.size} {tree.families.size === 1 ? 'family' : 'families'}</span>
+          </div>
           {mounted && mode === 'around' && (
             <TreeCanvas
               key="around"

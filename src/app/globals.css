@@ -61,6 +61,24 @@ button { font: inherit; color: inherit; }
 .panel .explain { margin-top: 12px; padding: 8px 10px; border: 1px solid #b0476f; border-radius: 8px; }
 .panel .explain p { margin: 4px 0; }
 .primary { border: 0; background: #1f6b4a; color: #fff; border-radius: 7px; padding: 7px 13px; font-weight: 600; cursor: pointer; margin-top: 10px; }
+.tree-counts {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 10px;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  max-width: calc(100% - 20px);
+  padding: 5px 9px;
+  border: 1px solid #9bae9f;
+  border-radius: 7px;
+  background: #fff;
+  color: #19281f;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 .canvas-tools { position: absolute; left: 10px; bottom: 10px; z-index: 5; display: flex; gap: 6px; }
 .canvas-tools button { border: 1px solid #9bae9f; background: #fff; border-radius: 7px; padding: 5px 10px; cursor: pointer; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; color: #5d7167; }
