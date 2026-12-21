@@ -8,11 +8,6 @@ const g = (sex: Sex | undefined, male: string, female: string, neutral: string) 
 function ancestorWord(tree: Tree, path: string[], n: number): string {
   const sex = (i: number) => tree.people.get(path[i])?.sex;
   if (n === 1) return g(sex(1), 'father', 'mother', 'parent');
-  if (n === 2) {
-    return sex(2) === 'male' || sex(2) === 'female'
-      ? `${g(sex(1), 'father', 'mother', 'parent')}'s ${g(sex(2), 'father', 'mother', 'parent')}`
-      : 'grandparent';
-  }
   return 'great-'.repeat(n - 2) + g(sex(n), 'grandfather', 'grandmother', 'grandparent');
 }
 
@@ -50,6 +45,20 @@ function partnerWord(tree: Tree, a: string, b: string): string {
   return g(tree.people.get(b)?.sex, 'husband', 'wife', 'spouse');
 }
 
+function inLawWord(kinship: Kinship, sex: Sex | undefined, partnerFirst: boolean): string | null {
+  const { up, down, half } = kinship;
+  if (up === 1 && down === 1 && !half) {
+    return g(sex, 'brother-in-law', 'sister-in-law', 'sibling-in-law');
+  }
+  if (partnerFirst && up === 1 && down === 0) {
+    return g(sex, 'father-in-law', 'mother-in-law', 'parent-in-law');
+  }
+  if (!partnerFirst && up === 0 && down === 1) {
+    return g(sex, 'son-in-law', 'daughter-in-law', 'child-in-law');
+  }
+  return null;
+}
+
 export function relationToMe(tree: Tree, me: string, other: string): string | null {
   if (me === other) return 'you';
   const own = blood(tree, me, other);
@@ -67,7 +76,11 @@ export function relationToMe(tree: Tree, me: string, other: string): string | nu
     const rel = blood(tree, me, p);
     if (!rel) continue;
     const size = rel.kinship.up + rel.kinship.down;
-    if (!best || size < best.size) best = { text: `${rel.text}'s ${partnerWord(tree, p, other)}`, size };
+    if (!best || size < best.size) {
+      const word = partnerWord(tree, p, other);
+      const inLaw = word === 'partner' ? null : inLawWord(rel.kinship, tree.people.get(other)?.sex, false);
+      best = { text: inLaw ? `your ${inLaw}` : `${rel.text}'s ${word}`, size };
+    }
   }
   if (best) return best.text;
 
@@ -77,8 +90,9 @@ export function relationToMe(tree: Tree, me: string, other: string): string | nu
     if (!kinship) continue;
     const size = kinship.up + kinship.down;
     if (!best || size < best.size) {
-      const relative = bloodPhrase(tree, kinship, other);
-      best = { text: `your ${partnerWord(tree, me, partner)}'s ${relative}`, size };
+      const word = partnerWord(tree, me, partner);
+      const inLaw = word === 'partner' ? null : inLawWord(kinship, tree.people.get(other)?.sex, true);
+      best = { text: inLaw ? `your ${inLaw}` : `your ${word}'s ${bloodPhrase(tree, kinship, other)}`, size };
     }
   }
   return best?.text ?? null;
