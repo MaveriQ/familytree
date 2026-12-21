@@ -3,6 +3,7 @@ import type { Node, StoredFamily, StoredPerson, StoredTree } from './node';
 
 const SEXES: Record<string, Sex> = { M: 'male', F: 'female', X: 'other', U: 'unknown' };
 export const cleanName = (s: string) => s.replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
+export const isPlaceholderName = (name: string) => /^(father|mother) of\b/i.test(name);
 const isY = (n: Node) => n.value?.trim().toUpperCase() === 'Y';
 const nodes = (units: { node: Node }[]) => units.map((u) => u.node);
 
@@ -20,7 +21,8 @@ export function personOf(p: StoredPerson): Person {
   const ns = nodes(p.units);
   const names = ns.filter((c) => c.tag === 'NAME').map((c) => cleanName(c.value ?? '')).filter(Boolean);
   const sex = SEXES[(ns.find((c) => c.tag === 'SEX')?.value ?? '').trim().toUpperCase()] ?? 'unknown';
-  return { id: p.id, name: names[0] ?? 'Unknown', otherNames: names.slice(1), sex, living: livingOf(ns), placeholder: p.placeholder };
+  const name = names[0] ?? 'Unknown';
+  return { id: p.id, name, otherNames: names.slice(1), sex, living: livingOf(ns), placeholder: p.placeholder && isPlaceholderName(name) };
 }
 
 export function coupleStatusOf(f: StoredFamily): CoupleStatus {

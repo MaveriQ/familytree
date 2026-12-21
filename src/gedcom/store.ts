@@ -1,5 +1,5 @@
 import type { ParentLink } from '@/domain/types';
-import { personOf } from './derive';
+import { isPlaceholderName, personOf } from './derive';
 import type { ChildLink, Dialect, Node, PartnerLink, Problem, StoredFamily, StoredPerson, StoredRecord, StoredTree, Unit } from './node';
 import type { GedcomFile, GedcomRecord } from './parse';
 
@@ -58,7 +58,7 @@ export function toStored(file: GedcomFile, idFor: IdFor = keepIds): StoreResult 
   for (const [id, rec] of indi) {
     const units = rec.children.filter((c) => c.tag !== 'FAMC' && c.tag !== 'FAMS').map(unit);
     const p: StoredPerson = { id, placeholder: false, units };
-    p.placeholder = /^(father|mother) of\b/i.test(personOf(p).name);
+    p.placeholder = isPlaceholderName(personOf(p).name);
     people.set(id, p);
     lines.people.set(id, rec.line);
   }

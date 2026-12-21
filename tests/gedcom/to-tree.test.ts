@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
+import { personOf } from '@/gedcom/derive';
+import { toStored } from '@/gedcom/store';
 import { parseGedcom } from '@/gedcom/parse';
 import { toTree } from '@/gedcom/to-tree';
 
@@ -25,6 +27,13 @@ describe('people', () => {
   });
   test.each([['Father of Sam Carter', true], ['MOTHER OF Sam Carter', true], ['mother of x', true], ['Fatherly Man', false], ['Omar', false]])(
     'placeholder %s', (name, expected) => expect(person(`1 NAME ${name}`).placeholder).toBe(expected));
+  test('a named person uses normal styling even if imported as a placeholder', () => {
+    const { stored } = toStored(parseGedcom(file('0 @I1@ INDI', '1 NAME Father of Sam Carter', '1 SEX M')));
+    const record = stored.people[0];
+    expect(personOf(record)).toMatchObject({ placeholder: true, sex: 'male' });
+    record.units.find(({ node }) => node.tag === 'NAME')!.node.value = 'Ben Carter';
+    expect(personOf(record)).toMatchObject({ name: 'Ben Carter', placeholder: false, sex: 'male' });
+  });
   test.each([
     [['1 DEAT Y'], 'deceased'], [['1 DEAT', '2 DATE 1990'], 'deceased'], [['1 DEAT', '2 PLAC Lahore'], 'deceased'],
     [['1 BURI'], 'deceased'], [['1 CREM'], 'deceased'], [['1 DEAT'], 'not-sure'], [[], 'not-sure'],
