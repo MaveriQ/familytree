@@ -55,7 +55,8 @@ export function relationToMe(tree: Tree, me: string, other: string): string | nu
   const own = blood(tree, me, other);
   const suffix = (k: Kinship) => (k.ways > 1 ? ', and in other ways' : '');
 
-  if (partnersOf(tree, me).includes(other)) {
+  const myPartners = partnersOf(tree, me);
+  if (myPartners.includes(other)) {
     const spouse = `your ${partnerWord(tree, me, other)}`;
     return own ? `${spouse}, and ${own.text}${suffix(own.kinship)}` : spouse;
   }
@@ -67,6 +68,18 @@ export function relationToMe(tree: Tree, me: string, other: string): string | nu
     if (!rel) continue;
     const size = rel.kinship.up + rel.kinship.down;
     if (!best || size < best.size) best = { text: `${rel.text}'s ${partnerWord(tree, p, other)}`, size };
+  }
+  if (best) return best.text;
+
+  // A partner can also be the first link, as with a spouse's parents or siblings.
+  for (const partner of myPartners) {
+    const kinship = findKinship(tree, partner, other);
+    if (!kinship) continue;
+    const size = kinship.up + kinship.down;
+    if (!best || size < best.size) {
+      const relative = bloodPhrase(tree, kinship, other);
+      best = { text: `your ${partnerWord(tree, me, partner)}'s ${relative}`, size };
+    }
   }
   return best?.text ?? null;
 }

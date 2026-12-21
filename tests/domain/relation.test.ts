@@ -9,6 +9,8 @@ test.each([
   ['Adam', 'Lina', 'your first cousin'], ['Lina', 'Kareem', "your sister's son, and in other ways"],
   ['Kareem', 'Lina', "your mother's sister, and in other ways"],
   ['Adam', 'Noor', 'your wife, and your first cousin'], ['Tariq', 'Rana', 'your wife'],
+  ['Tariq', 'Omar', "your wife's father"], ['Tariq', 'Huda', "your wife's mother"],
+  ['Tariq', 'Salma', "your wife's sister"],
   ['Adam', 'Yusuf', "your mother's sister's husband"], ['Tariq', 'Yusuf', null],
 ])('%s sees %s', (me, other, text) => expect(relationToMe(cousins, me, other)).toBe(text));
 test('half and adopted', () => {
