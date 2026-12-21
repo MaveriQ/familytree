@@ -69,7 +69,13 @@ function LabelNode({ data }: NodeProps) {
 }
 const nodeTypes = { person: PersonNode, fold: FoldNode, pill: PillNode, label: LabelNode };
 
-function Viewport({ layout, selected, viewKey }: { layout: Layout; selected: string; viewKey: string }) {
+function Viewport({ layout, selected, viewKey, homePerson, onSelect }: {
+  layout: Layout;
+  selected: string;
+  viewKey: string;
+  homePerson: string | null;
+  onSelect: (id: string) => void;
+}) {
   const { setViewport, getViewport, zoomIn, zoomOut } = useReactFlow();
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
@@ -124,9 +130,9 @@ function Viewport({ layout, selected, viewKey }: { layout: Layout; selected: str
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, width, height]);
 
-  const centreOnPerson = () => {
+  const centreOnPerson = (person = me) => {
     const zoom = Math.max(getViewport().zoom, 0.9);
-    void setViewport({ zoom, x: width / 2 - zoom * me.x, y: height / 2 - zoom * me.y }, { duration: 150 });
+    void setViewport({ zoom, x: width / 2 - zoom * person.x, y: height / 2 - zoom * person.y }, { duration: 150 });
   };
 
   return (
@@ -134,7 +140,13 @@ function Viewport({ layout, selected, viewKey }: { layout: Layout; selected: str
       <button type="button" onClick={() => void zoomIn()}>Zoom in</button>
       <button type="button" onClick={() => void zoomOut()}>Zoom out</button>
       <button type="button" onClick={fitAll}>Fit</button>
-      <button type="button" onClick={centreOnPerson}>Selected person</button>
+      <button type="button" onClick={() => centreOnPerson()}>Selected person</button>
+      <button type="button" disabled={!homePerson} onClick={() => {
+        if (!homePerson) return;
+        onSelect(homePerson);
+        const homeBox = layout.boxes.find((box) => box.personId === homePerson);
+        if (homeBox) centreOnPerson(homeBox);
+      }}>Home Person</button>
     </div>
   );
 }
@@ -143,6 +155,7 @@ export interface TreeCanvasProps {
   tree: Tree;
   layout: Layout;
   selected: string;
+  homePerson: string | null;
   onSelect: (id: string) => void;
   onOpenFold: (key: string) => void;
   onOpenCouple?: (familyId: string) => void;
@@ -152,7 +165,7 @@ export interface TreeCanvasProps {
   viewKey: string;
 }
 
-function Inner({ tree, layout, selected, onSelect, onOpenFold, onOpenCouple, onMenu, onCloseMenu, viewKey }: TreeCanvasProps): ReactNode {
+function Inner({ tree, layout, selected, homePerson, onSelect, onOpenFold, onOpenCouple, onMenu, onCloseMenu, viewKey }: TreeCanvasProps): ReactNode {
   const flow = useReactFlow();
   const nodes = useMemo<Node[]>(() => {
     const out: Node[] = [];
@@ -215,7 +228,7 @@ function Inner({ tree, layout, selected, onSelect, onOpenFold, onOpenCouple, onM
             {layout.junctions.map((j) => <circle key={j.familyId} cx={j.x} cy={j.y} r={3.5} fill="#627c6d" />)}
           </svg>
         </ViewportPortal>
-        <Viewport layout={layout} selected={selected} viewKey={viewKey} />
+        <Viewport layout={layout} selected={selected} viewKey={viewKey} homePerson={homePerson} onSelect={onSelect} />
       </ReactFlow>
     </HandlersContext.Provider>
   );

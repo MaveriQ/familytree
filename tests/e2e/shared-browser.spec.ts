@@ -5,7 +5,7 @@ import { chooseSelf } from './settings-helpers';
 
 test.beforeEach(async () => { await resetE2eDatabase(); });
 
-test('"This is me" does not follow the browser to another account, and each account keeps its own', async ({ page, context }) => {
+test('Home Person does not follow the browser to another account, and each account keeps its own', async ({ page, context }) => {
   await signIn(context, 'owner');
   await page.goto('/');
   await chooseSelf(page, 'Adam Aziz');
@@ -26,11 +26,19 @@ test('settings can clear the chosen person and set the default tree view', async
   await page.goto('/');
   await chooseSelf(page, 'Noor Aziz');
   await expect(page.getByRole('heading', { name: 'Noor Aziz' })).toBeVisible();
+  for (const view of ['Around a person', 'Whole tree']) {
+    await page.getByRole('button', { name: view }).click();
+    await page.getByTestId('tree').getByRole('button', { name: 'Adam Aziz', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Adam Aziz' })).toBeVisible();
+    await page.getByRole('button', { name: 'Home Person' }).click();
+    await expect(page.getByRole('heading', { name: 'Noor Aziz' })).toBeVisible();
+  }
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Clear selection' }).click();
   await expect(page.getByText('No person selected')).toBeVisible();
   await page.getByLabel('Default tree view').selectOption('whole');
   await page.getByRole('link', { name: 'Tree', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Home Person' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Whole tree' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('heading', { name: 'Adam Aziz' })).toBeVisible();
 });

@@ -22,8 +22,8 @@ export default function SettingsForm({ storeKey, people }: { storeKey: string; p
           </select>
         </label>
       </p>
-      <section aria-labelledby="this-is-me">
-        <h3 id="this-is-me">This is me</h3>
+      <section aria-labelledby="home-person">
+        <h3 id="home-person">Home Person</h3>
         <p>Choose your record to start the tree there and see how other people are related to you.</p>
         <p role="status" dir="auto">{person ? `Selected person: ${person}` : 'No person selected'}</p>
         <PersonSearch onSelect={(id) => { if (Object.hasOwn(people, id)) store(personKey, id); }} />

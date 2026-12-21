@@ -214,6 +214,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
               tree={tree}
               layout={around}
               selected={selected}
+              homePerson={me}
               onSelect={select}
               onOpenFold={openFold}
               onOpenCouple={openCouple} onMenu={openMenu} onCloseMenu={() => closeMenu()}
@@ -221,7 +222,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
             />
           )}
           {mounted && mode === 'whole' && wholeReady && (
-            <TreeCanvas key="whole" tree={tree} layout={wholeReady} selected={selected} onSelect={select} onOpenFold={openFold} onOpenCouple={openCouple} onMenu={openMenu} onCloseMenu={() => closeMenu()} viewKey="whole" />
+            <TreeCanvas key="whole" tree={tree} layout={wholeReady} selected={selected} homePerson={me} onSelect={select} onOpenFold={openFold} onOpenCouple={openCouple} onMenu={openMenu} onCloseMenu={() => closeMenu()} viewKey="whole" />
           )}
           {mode === 'whole' && !wholeReady && (
             <div className="loading">{wholeFailed ? "The whole tree couldn't be drawn. Try Around a person instead." : 'Laying out the whole tree…'}</div>

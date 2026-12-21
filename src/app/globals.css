@@ -79,7 +79,7 @@ button { font: inherit; color: inherit; }
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
-.canvas-tools { position: absolute; left: 10px; bottom: 10px; z-index: 5; display: flex; gap: 6px; }
+.canvas-tools { position: absolute; left: 10px; bottom: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px); }
 .canvas-tools button { border: 1px solid #9bae9f; background: #fff; border-radius: 7px; padding: 5px 10px; cursor: pointer; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; color: #5d7167; }
 

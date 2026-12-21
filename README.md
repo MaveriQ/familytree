@@ -21,7 +21,7 @@ Then open <http://localhost:3000>. Optional: `FAMILY_START=I35` opens on that pe
 
 Nobody can see anything until they sign in and have been invited: see Sign-in below.
 
-Open **Settings** from the account menu to choose your default tree view or set, change, or clear **This is me**. These preferences are saved in this browser for your account and tree.
+Open **Settings** from the account menu to choose your default tree view or set, change, or clear **Home Person**. These preferences are saved in this browser for your account and tree.
 
 For development, use `npm run dev` in place of the build and start steps.
 
