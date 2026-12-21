@@ -132,7 +132,18 @@ function Viewport({ layout, selected, viewKey, homePerson, onSelect }: {
 
   const centreOnPerson = (person = me) => {
     const zoom = Math.max(getViewport().zoom, 0.9);
-    void setViewport({ zoom, x: width / 2 - zoom * person.x, y: height / 2 - zoom * person.y }, { duration: 150 });
+    const tools = toolsRef.current;
+    const host = tools?.parentElement;
+    let centerY = height / 2;
+    if (tools && host) {
+      const toolbar = tools.getBoundingClientRect();
+      const canvas = host.getBoundingClientRect();
+      if (width / 2 - BOX.w * zoom / 2 < toolbar.right - canvas.left + 8) {
+        const halfHeight = BOX.h * zoom / 2;
+        centerY = Math.max(halfHeight, Math.min(centerY, toolbar.top - canvas.top - 9 - halfHeight));
+      }
+    }
+    void setViewport({ zoom, x: width / 2 - zoom * person.x, y: centerY - zoom * person.y }, { duration: 150 });
   };
 
   return (
