@@ -32,6 +32,7 @@ describe('the rehearsal comparisons fire, one check at a time', () => {
     const { base, migrated } = await states();
     const edit = (f: (s: Snapshot) => void) => { const s = clone(migrated); f(s); return compareUpgrade(base, s); };
     expect(edit((s) => { s.actions[0].summary = 'Changed'; })).toEqual(['actions-identical']);
+    expect(edit((s) => { s.actions[0].information_source = 'Invented source'; })).toEqual(['actions-identical']);
     expect(edit((s) => { s.actions[1].member_id = 'local-owner'; })).toEqual(['actions-identical']);
     expect(edit((s) => { (s.changes[0].after as Record<string, unknown>).placeholder = true; })).toEqual(['changes-identical']);
     expect(edit((s) => { s.changes.pop(); })).toEqual(['changes-identical']);

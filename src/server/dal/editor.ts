@@ -12,13 +12,13 @@ import type { Node, Unit } from '@/gedcom/node';
 import { accessFor, type Member } from '../access';
 import { AccessError, Forbidden } from '../errors';
 import { storedFor } from '../redact';
-import { latestActionId, readSnapshot, StaleError, withAction, type Tx } from './action';
+import { informationSource, latestActionId, readSnapshot, StaleError, withAction, type Tx } from './action';
 import { assertCan, loadStored, saveStored } from './tree';
 
 const unit = (tag: string, value: string): Unit => ({ dialect: '7.0', node: { tag, value, children: [] } });
 const idFor = (prefix: string) => prefix + randomUUID().replaceAll('-', '').slice(0, 19);
 type TextField = { tag: 'NAME' | 'SEX' | 'NOTE'; index: number; value: string };
-type Add = { anchor?: string; relation?: Relationship; name?: string; sex?: SexCode; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; childrenToInclude?: string[]; requestId?: string; marriage?: 'married' | 'not-married' | 'not-stated' };
+type Add = { anchor?: string; relation?: Relationship; name?: string; sex?: SexCode; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; childrenToInclude?: string[]; requestId?: string; informationSource?: string; marriage?: 'married' | 'not-married' | 'not-stated' };
 
 export function detailDigest(units: Unit[]) {
   return createHash('sha256').update(JSON.stringify(units)).digest('hex');
@@ -153,10 +153,10 @@ function editUnits(baseline: Unit[], patch: DetailPatch, familyId?: string): Uni
 }
 
 export async function patchDetail(db: Kysely<Database>, member: Member, id: string, familyId: string | undefined,
-  token: string, patch: DetailPatch, resolveToken?: string) {
+  token: string, patch: DetailPatch, resolveToken?: string, source?: string) {
   requireEdit(member);
   if (!patch || !Number.isSafeInteger(patch.index) || patch.index < -1 || typeof token !== 'string') throw new AccessError('Invalid edit.');
-  await withAction(db, member, { kind: 'edit', summary: 'Edited family tree details' }, async (tx) => {
+  await withAction(db, member, { kind: 'edit', summary: 'Edited family tree details', informationSource: source }, async (tx) => {
     const before = await loadStored(tx);
     const next = structuredClone(before);
     const person = next.people.find((p) => p.id === id);
@@ -207,6 +207,7 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
       (input.marriage !== undefined && !['married', 'not-married', 'not-stated'].includes(input.marriage)) ||
       (input.anchor && !['parent', 'child', 'sibling', 'spouse'].includes(input.relation ?? '')) ||
       (!input.existing && (!validText(input.name, 200) || /[\r\n]/.test(input.name)))) throw new AccessError('Enter a valid name and relationship.');
+  const source = informationSource(input.informationSource);
   const requestId = input.requestId;
   if (requestId !== undefined && (typeof requestId !== 'string' ||
       !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestId))) throw new AccessError('Start a new relative form.');
@@ -214,9 +215,10 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
     input.anchor, input.relation, input.name, input.existing, input.family, input.separatePerson,
     input.parentLink, input.otherParentUnknown, input.childrenToInclude, input.marriage,
     ...(input.sex && input.sex !== 'U' && !input.existing ? [input.sex] : []),
+    ...(source ? [{ informationSource: source }] : []),
   ])).digest('hex');
   try {
-    return await withAction(db, member, { kind: 'add', summary: 'Added the first person' }, async (tx, actionId) => {
+    return await withAction(db, member, { kind: 'add', summary: 'Added the first person', informationSource: source }, async (tx, actionId) => {
       const before = await loadStored(tx);
       const next = structuredClone(before);
       const anchor = next.people.find((p) => p.id === input.anchor);
@@ -349,10 +351,10 @@ export async function setStartingPerson(db: Kysely<Database>, member: Member, id
 }
 
 export async function setPersonStatus(db: Kysely<Database>, member: Member, id: string, token: string,
-  status: 'living' | 'not-sure' | 'deceased', reveal: boolean) {
+  status: 'living' | 'not-sure' | 'deceased', reveal: boolean, source?: string) {
   requireEdit(member);
   if (!['living', 'not-sure', 'deceased'].includes(status)) throw new AccessError('Choose a living status.');
-  await withAction(db, member, { kind: 'edit', summary: 'Changed a person’s living status' }, async (tx) => {
+  await withAction(db, member, { kind: 'edit', summary: 'Changed a person’s living status', informationSource: source }, async (tx) => {
     const before = await loadStored(tx);
     const next = structuredClone(before);
     const person = next.people.find((entry) => entry.id === id);

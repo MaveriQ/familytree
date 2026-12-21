@@ -35,10 +35,10 @@ async function mutation<T>(work: () => Promise<T>) {
   }
 }
 
-export async function saveDetail(id: string, family: string | undefined, token: string, patch: Parameters<typeof patchDetail>[5], resolveToken?: string) {
+export async function saveDetail(id: string, family: string | undefined, token: string, patch: Parameters<typeof patchDetail>[5], resolveToken?: string, source?: string) {
   return mutation(async () => {
     try {
-      await asMember((db, member) => patchDetail(db, member, id, family, token, patch, resolveToken));
+      await asMember((db, member) => patchDetail(db, member, id, family, token, patch, resolveToken, source));
       return { conflict: null };
     } catch (error) {
       if (error instanceof DetailConflict) return {
@@ -72,8 +72,8 @@ export async function applyRemoval(target: Removal, version: number) {
   return mutation(() => asMember((db, member) => removeFromTree(db, member, target, version)));
 }
 
-export async function savePersonStatus(id: string, token: string, status: Parameters<typeof setPersonStatus>[4], reveal: boolean) {
-  return mutation(() => asMember((db, member) => setPersonStatus(db, member, id, token, status, reveal)));
+export async function savePersonStatus(id: string, token: string, status: Parameters<typeof setPersonStatus>[4], reveal: boolean, source?: string) {
+  return mutation(() => asMember((db, member) => setPersonStatus(db, member, id, token, status, reveal, source)));
 }
 
 export async function saveStartingPerson(id: string) {

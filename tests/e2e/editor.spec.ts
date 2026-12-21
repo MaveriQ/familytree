@@ -18,10 +18,15 @@ test('search selects a person and the context menu can open the relative form', 
   await page.getByTestId('tree').getByRole('button', { name: 'Noor Aziz', exact: true }).click({ button: 'right' });
   await page.getByRole('group', { name: 'Tree actions' }).getByRole('button', { name: 'Add relative' }).click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('New Example');
+  await page.getByLabel('Information source (optional)').fill('Conversation with a relative');
   await page.getByRole('combobox', { name: 'Sex', exact: true }).selectOption({ label: 'Female' });
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'New Example' })).toBeVisible();
   await expect(page.getByTestId('panel').getByRole('definition').filter({ hasText: /^Female$/ })).toBeVisible();
+  await page.goto('/history');
+  const row = page.getByRole('row').filter({ hasText: 'Added sibling of Noor Aziz' });
+  await expect(row.getByRole('cell', { name: 'Local owner' })).toBeVisible();
+  await expect(row.getByRole('cell', { name: 'Conversation with a relative' })).toBeVisible();
 });
 
 test('two editors compare conflicting names and History can review an older edit', async ({ page, browser }) => {
@@ -40,12 +45,15 @@ test('two editors compare conflicting names and History can review an older edit
     await expect(page.getByRole('heading', { name: 'First Example' })).toBeVisible();
 
     await other.getByRole('textbox', { name: 'Name', exact: true }).fill('Second Example');
+    await other.getByLabel('Information source (optional)').fill('Family register');
     await other.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(other.getByRole('group', { name: 'Compare saved and proposed values' })).toContainText('First Example');
     await other.getByRole('button', { name: 'Use my changes' }).click();
     await expect(other.getByRole('heading', { name: 'Second Example' })).toBeVisible();
 
     await page.goto('/history');
+    const sourcedEdit = page.getByRole('row').filter({ hasText: 'Family register' });
+    await expect(sourcedEdit.getByRole('cell', { name: 'Local editor' })).toBeVisible();
     await page.getByRole('row').filter({ hasText: 'Edited family tree details' }).nth(1).getByRole('button', { name: 'Undo' }).click();
     const earlier = page.getByRole('group').filter({ hasText: 'Restore the earlier value' });
     await expect(earlier).toContainText('Second Example');
@@ -86,6 +94,7 @@ test('Add a fact can add and edit a person’s sex', async ({ page }) => {
   const addFact = panel.getByRole('combobox', { name: 'Add a fact', exact: true });
   await addFact.selectOption({ label: 'Sex' });
   await panel.getByRole('combobox', { name: 'Sex', exact: true }).selectOption({ label: 'Female' });
+  await panel.getByLabel('Information source (optional)').fill('Birth registration');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.getByRole('definition').filter({ hasText: /^Female$/ })).toBeVisible();
   await addFact.selectOption({ label: 'Sex' });
@@ -94,6 +103,9 @@ test('Add a fact can add and edit a person’s sex', async ({ page }) => {
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.getByRole('definition').filter({ hasText: /^Other$/ })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Edit Sex', exact: true })).toHaveCount(1);
+  await page.goto('/history');
+  await expect(page.getByRole('row').filter({ hasText: 'Edited family tree details' }).nth(1))
+    .toContainText('Birth registration');
 });
 
 test('More actions opens merge and deletion reviews without changing the tree', async ({ page }) => {

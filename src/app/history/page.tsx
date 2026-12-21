@@ -14,7 +14,7 @@ export default async function Page() {
         if (rows.length === 0) return <p>Nothing has been changed yet.</p>;
         return (
           <table>
-            <thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
+            <thead><tr><th>When</th><th>Entered by</th><th>What</th><th>Information source</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.actionId}>
@@ -23,6 +23,7 @@ export default async function Page() {
                     {!r.reversedBy && canReviewUndo(r.kind, can.includes('merge')) && <UndoButton id={r.actionId} />}
                     {r.reversedBy && <small>Undone by change {r.reversedBy}</small>}
                   </td>
+                  <td dir="auto">{r.informationSource ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

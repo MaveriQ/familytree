@@ -120,12 +120,18 @@ test('a simultaneous retry returns the original relative and a changed payload i
   const version = await latestActionId(db);
   const input = {
     anchor: parent, relation: 'child' as const, name: 'Child Example', requestId: '335e8bed-de9e-4104-be39-babf68fd5416',
+    informationSource: '  Family register  ',
   };
   const [first, retry] = await Promise.all([addRelative(db, actor, input, version), addRelative(db, actor, input, version)]);
   expect(first).toBe(retry);
   expect((await loadStored(db)).people).toHaveLength(2);
   expect(await db.selectFrom('editor_requests').select('person_id').execute()).toEqual([{ person_id: first }]);
   await expect(addRelative(db, actor, { ...input, name: 'Different Example' }, await latestActionId(db))).rejects.toThrow(/already used/);
+  await expect(addRelative(db, actor, { ...input, informationSource: 'Different source' }, await latestActionId(db)))
+    .rejects.toThrow(/already used/);
+  const history = await listHistory(db, actor);
+  expect(history[0]).toMatchObject({ informationSource: 'Family register', memberName: actor.name });
+  expect(history[1].informationSource).toBeNull();
 });
 
 test('creating a relative stores the chosen sex and linking an existing person preserves theirs', async () => {

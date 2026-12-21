@@ -15,6 +15,13 @@ function SexOptions() {
   return Object.entries(SEX_LABELS).map(([code, label]) => <option key={code} value={code}>{label}</option>);
 }
 
+function InformationSourceField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return <label>Information source (optional)
+    <input maxLength={400} value={value} placeholder="Person, document, or website"
+      onChange={(event) => onChange(event.target.value)} />
+  </label>;
+}
+
 type Conflict = NonNullable<Extract<Awaited<ReturnType<typeof saveDetail>>, { ok: true }>['value']['conflict']>;
 
 export function DetailPanel({ id, family }: { id: string; family?: string }) {
@@ -22,8 +29,10 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
   const [details, setDetails] = useState<Details | null>(null);
   const [message, setMessage] = useState('');
   const [draft, setDraft] = useState<Row | null>(null);
+  const [source, setSource] = useState('');
+  const [statusSource, setStatusSource] = useState('');
   const [conflict, setConflict] = useState<Conflict>();
-  function edit(row: Row | null) { setConflict(undefined); setDraft(row); }
+  function edit(row: Row | null) { setConflict(undefined); setDraft(row); if (!row) setSource(''); }
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [status, setStatus] = useState<Details['personStatus']>(null);
@@ -35,7 +44,7 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
     return () => { live = false; };
   }, [id, family]);
 
-  function change(row: Row) { edit(row); setReveal(false); setMessage(''); }
+  function change(row: Row) { edit(row); setSource(''); setReveal(false); setMessage(''); }
   const text = draft && ['NAME', 'SEX', 'NOTE'].includes(draft.tag);
   async function save(resolveToken?: string) {
     if (!draft || !details?.token) return;
@@ -45,7 +54,7 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
         ? { tag: draft.tag as 'NAME' | 'SEX' | 'NOTE', index: draft.index, value: draft.value }
         : { tag: draft.tag, index: draft.index, date: draft.date, place: draft.place, reveal,
           description: factPayload(draft.tag) !== 'event' && draft.value !== details.rows.find((row) => row.index === draft.index)?.value ? draft.value : undefined,
-          classification: draft.classification !== details.rows.find((row) => row.index === draft.index)?.classification ? draft.classification : undefined }, resolveToken);
+          classification: draft.classification !== details.rows.find((row) => row.index === draft.index)?.classification ? draft.classification : undefined }, resolveToken, source);
       if (result.ok && result.value.conflict) {
         setConflict(result.value.conflict);
         setMessage('Someone saved different values while you were editing.');
@@ -66,10 +75,11 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
       event.preventDefault();
       if (!status || !details.token) return;
       setBusy(true);
-      void savePersonStatus(id, details.token, status, reveal).then(async (result) => {
+      void savePersonStatus(id, details.token, status, reveal, statusSource).then(async (result) => {
         if (!result.ok) { setMessage(result.error); return; }
         setDetails(await personDetails(id));
         setStatus(null);
+        setStatusSource('');
         setReveal(false);
         setMessage('Saved.');
         router.refresh();
@@ -84,7 +94,10 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
         <input type="checkbox" checked={reveal} onChange={(event) => setReveal(event.target.checked)} />
         Confirm that this may make the person’s details visible to view-only members
       </label>}
-      {!!status && status !== details.personStatus && <button disabled={busy}>Save living status</button>}
+      {status && status !== details.personStatus && <>
+        <InformationSourceField value={statusSource} onChange={setStatusSource} />
+        <button disabled={busy}>Save living status</button>
+      </>}
     </form>}
     {details && <ul>{details.rows.map((row) => <li key={row.index} dir="auto">
       {row.label}{row.value && ' · ' + row.value}{row.date && ' · ' + row.date}{row.place && ' · ' + row.place}
@@ -136,6 +149,7 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
         <input type="checkbox" checked={reveal} onChange={(event) => setReveal(event.target.checked)} />
         Confirm that this may make the person’s details visible to view-only members
       </label>}
+      <InformationSourceField value={source} onChange={setSource} />
       {conflict ? <fieldset>
         <legend>Compare saved and proposed values</legend>
         {conflict.fields.map((field) => <dl key={field.path.join('/')}>
@@ -160,6 +174,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
   const attempt = useRef<{ content: string; id: string } | null>(null);
   const [relation, setRelation] = useState<Relationship>(relationship ?? 'sibling');
   const [name, setName] = useState('');
+  const [source, setSource] = useState('');
   const [sex, setSex] = useState<SexCode>('U');
   const [family, setFamily] = useState('');
   const [excludedSiblings, setExcludedSiblings] = useState<string[]>([]);
@@ -184,13 +199,14 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
         family: family && family !== 'unknown' ? family : undefined,
         otherParentUnknown: family === 'unknown',
         childrenToInclude: parentFamily?.children.filter((child) => !excludedSiblings.includes(child.personId)).map((child) => child.personId),
-        parentLink: parentLink || undefined, marriage, separatePerson };
+        parentLink: parentLink || undefined, marriage, separatePerson, informationSource: source || undefined };
       const content = JSON.stringify(input);
       if (attempt.current?.content !== content) attempt.current = { content, id: crypto.randomUUID() };
       const result = await saveRelative({ ...input, requestId: attempt.current.id }, version);
       if (!result.ok) { setMessage(result.error); return; }
       attempt.current = null;
       setName('');
+      setSource('');
       setSex('U');
       setExisting('');
       setSeparatePerson(false);
@@ -244,6 +260,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
       </>}
     {message.startsWith('A person already uses') && <label><input type="checkbox" checked={separatePerson} onChange={(event) => setSeparatePerson(event.target.checked)} />Create a different person</label>}
     {anchor && <PersonSearch onSelect={setExisting} />}
+    <InformationSourceField value={source} onChange={setSource} />
     <div><button disabled={busy}>Save</button>
       {anchor && <button type="button" disabled={busy || (!name.trim() && !existing)} onClick={() => void save(true)}>Save and add another</button>}
     </div>

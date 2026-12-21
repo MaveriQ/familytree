@@ -5,10 +5,11 @@ import { accessFor } from '../access';
 import { assertCan } from './tree';
 import { LEGACY_ADD_SUMMARY, legacyAddSummaries } from './legacy-add-history';
 
-export interface HistoryEntry { actionId: number; at: Date; memberName: string; kind: string; summary: string; changes: number; reversedBy: number | null }
+export interface HistoryEntry { actionId: number; at: Date; memberName: string; kind: string; summary: string; informationSource: string | null; changes: number; reversedBy: number | null }
 
 const entries = (d: Kysely<Database>) => d.selectFrom('actions').innerJoin('members', 'members.id', 'actions.member_id').select([
   'actions.id as actionId', 'actions.at as at', 'members.name as memberName', 'actions.kind as kind', 'actions.summary as summary',
+  'actions.information_source as informationSource',
   sql<number | null>`(select undo.id from actions undo where undo.undo_of = actions.id)`.as('reversedBy'),
   sql<number>`(select count(*) from changes c where c.action_id = actions.id)`.as('changes'),
 ]);
