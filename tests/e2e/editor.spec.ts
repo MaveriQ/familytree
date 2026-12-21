@@ -95,3 +95,33 @@ test('Add a fact can add and edit a person’s sex', async ({ page }) => {
   await expect(panel.getByRole('definition').filter({ hasText: /^Other$/ })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Edit Sex', exact: true })).toHaveCount(1);
 });
+
+test('More actions opens merge and deletion reviews without changing the tree', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const panel = page.getByTestId('panel');
+  const menu = page.getByRole('group', { name: 'Tree actions' });
+  const more = panel.getByRole('button', { name: 'More actions' });
+  await more.click();
+  await menu.getByRole('button', { name: 'Merge…' }).click();
+  await expect(panel.getByRole('region', { name: 'Merge review' })).toBeVisible();
+  await more.click();
+  await menu.getByRole('button', { name: 'Delete…' }).click();
+  await expect(panel.getByRole('button', { name: 'Review deletion' })).toBeVisible();
+  await expect(panel.getByRole('region', { name: 'Merge review' })).toBeHidden();
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(panel.getByRole('button', { name: 'Review deletion' })).toBeHidden();
+  await expect(panel.getByRole('heading', { name: 'Adam Aziz' })).toBeVisible();
+});
+
+test('view-only members can browse relatives without seeing editing actions', async ({ page, context }) => {
+  await signIn(context, 'viewer');
+  await page.goto('/');
+  const panel = page.getByTestId('panel');
+  await expect(panel.getByRole('button', { name: 'Family links' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Add relative' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('group', { name: 'Tree actions' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('button', { name: /Merge|Delete|Add relative|Edit details/ })).toHaveCount(0);
+});

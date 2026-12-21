@@ -1,0 +1,153 @@
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: white;
+  padding: 18px 0;
+}
+.initials {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #1f6b4a;
+  color: white;
+  font-size: 17px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+.identity { flex: 1; min-width: 0; }
+.identity h2 { margin: 0; font-size: 20px; line-height: 1.3; letter-spacing: -.02em; }
+.identity dl { display: flex; flex-wrap: wrap; margin: 4px 0 0; font-size: 13px; color: #52695d; }
+.identity dd { margin: 0; }
+.identity dd:last-child { display: flex; align-items: center; }
+.identity dd:last-child::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  margin: 0 9px;
+  background: #80958a;
+  border-radius: 50%;
+}
+.toggle { display: none; }
+.chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 0 auto;
+  border-right: 1.6px solid #688275;
+  border-bottom: 1.6px solid #688275;
+  transform: rotate(-45deg);
+}
+.alias { color: #52695d; margin: 0 0 12px; }
+.relation { margin-bottom: 12px; padding: 9px 12px; background: #eef6f1; color: #17543a; border-radius: 8px; }
+.relation small { display: block; margin-bottom: 2px; color: #52695d; }
+
+.actions { margin-bottom: 18px; }
+.toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.toolbar button, .review button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  border: 1px solid #cbdad1;
+  background: #fff;
+  color: #26523d;
+  border-radius: 8px;
+  padding: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toolbar svg { flex: none; }
+.toolbar button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.toolbar button:hover, .review button:hover { background: #eff6f2; }
+.toolbar button[aria-expanded=true] { background: #e2f2e9; border-color: #1f6b4a; }
+.toolbar .add { background: #1f6b4a; color: white; border-color: #1f6b4a; }
+.toolbar .add:hover, .toolbar .add[aria-expanded=true] { background: #134b34; }
+.actionBody { margin-top: 12px; padding: 12px; border: 1px solid #d4ddd5; border-radius: 10px; background: #f8fbf8; }
+.actionBody[data-danger] { background: #fff9f8; border-color: #e4c3bf; }
+.review { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.review button { min-height: 32px; padding: 4px 10px; }
+
+.group { border-top: 1px solid #e0e8e3; padding: 14px 0 10px; }
+.group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 5px;
+  color: #4a6456;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .055em;
+  text-transform: uppercase;
+}
+.group h3 span {
+  background: #edf3ef;
+  border-radius: 10px;
+  min-width: 20px;
+  padding: 2px 6px;
+  font-size: 11px;
+  text-align: center;
+}
+.group ul { list-style: none; margin: 0 -8px; padding: 0; }
+.group p { color: #617368; font-size: 13px; margin: 8px 0 4px; }
+.group button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 6px 8px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+.group button:hover, .group button:focus-visible { background: #eef6f1; color: #17543a; }
+.group .initials { width: 31px; background: #edf3ef; color: #40594c; font-size: 11px; }
+.group [data-sex=male] { background: #e2effb; color: #365e80; }
+.group [data-sex=female] { background: #fae6ef; color: #894362; }
+
+@container (width < 335px) {
+  .toolbar button { flex-direction: column; gap: 3px; font-size: 12px; padding-inline: 4px; }
+  .profile { gap: 8px; }
+  .profile .initials { width: 40px; font-size: 15px; }
+  .identity h2 { font-size: 18px; }
+}
+@media (max-width: 767px) {
+  .profile { padding: 12px 0; }
+  .info[data-open=false], .desktopName { display: none; }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
+  }
+  .toggle[aria-expanded=false] bdi {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .toggle::after { content: ''; position: absolute; inset: 0 44px 0 0; }
+  .toggle .chevron { transform: rotate(-135deg); margin-top: 4px; }
+  .toggle[aria-expanded=true] .chevron { transform: rotate(45deg); margin-top: -4px; }
+  .toolbar button { min-height: 44px; }
+}
+@media (max-height: 500px) {
+  .profile { position: relative; }
+}

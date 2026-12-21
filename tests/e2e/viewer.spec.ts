@@ -59,6 +59,8 @@ test('phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const panel = await page.getByTestId('panel').boundingBox();
+  await expect(page.getByTestId('panel').getByRole('button', { name: 'Adam Aziz' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('group', { name: 'Person actions' })).toBeHidden();
   expect(panel!.y).toBeGreaterThan(400);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole('button', { name: '7 brothers & sisters' }).click();
@@ -70,7 +72,7 @@ test('phone', async ({ page }) => {
 test('lines are drawn underneath boxes and pills', async ({ page }) => {
   await page.goto('/');
   await box(page, 'Tariq Aziz').click(); // Adam gets a pill under his box
-  await expect(page.getByTestId('tree').getByRole('button', { name: /partner and 1 child/ })).toBeVisible();
+  await expect(page.getByTestId('tree').getByRole('button', { name: /spouse and 1 child/ })).toBeVisible();
   const layers = await page.evaluate(() => {
     const z = (el: Element | null) => (el ? Number.parseInt(getComputedStyle(el).zIndex, 10) : NaN);
     const pill = [...document.querySelectorAll('.pill')][0];
@@ -182,14 +184,14 @@ test('the right panel resizes by drag and keyboard and remembers its width', asy
   const divider = page.getByRole('separator', { name: 'Resize details panel' });
   const panel = page.getByTestId('panel');
   const width = async () => (await panel.boundingBox())?.width;
-  await expect.poll(width).toBe(300);
+  await expect.poll(width).toBe(420);
   await expect.poll(() => selectedInView(page)).toBe(true);
   const grip = (await divider.boundingBox())!;
   const x = grip.x + grip.width / 2;
   const y = grip.y + grip.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x - 180, y, { steps: 8 });
+  await page.mouse.move(x - 60, y, { steps: 8 });
   await expect.poll(width).toBe(480);
   await page.mouse.up();
   await expect.poll(() => selectedInView(page)).toBe(true);
@@ -209,5 +211,17 @@ test('the right panel resizes by drag and keyboard and remembers its width', asy
   await page.setViewportSize({ width: 1400, height: 900 });
   await expect.poll(width).toBe(500);
   await divider.dblclick();
-  await expect.poll(width).toBe(300);
+  await expect.poll(width).toBe(420);
+});
+
+test('the narrowest panel fits long names and the relative form', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('separator', { name: 'Resize details panel' }).press('Home');
+  const panel = page.getByTestId('panel');
+  await expect.poll(async () => (await panel.boundingBox())?.width).toBe(260);
+  await panel.getByRole('button', { name: /^Bilal/ }).click();
+  await expect(panel.getByRole('heading', { name: /^Bilal/ })).toBeVisible();
+  await panel.getByRole('button', { name: 'Add relative' }).click();
+  await expect(panel.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+  expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
 });

@@ -21,7 +21,7 @@ import NavLinks from './NavLinks';
 import PersonPanel from './PersonPanel';
 import PanelResizeHandle, { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH, MIN_TREE_WIDTH, RESIZE_HANDLE_WIDTH } from './PanelResizeHandle';
 import TreeCanvas from './TreeCanvas';
-import ActionTabs from './ActionTabs';
+import ActionTabs, { type ActionTab } from './ActionTabs';
 
 type Mode = 'around' | 'whole';
 
@@ -126,7 +126,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
 
   const [menu, setMenu] = useState<{ target: MenuTarget; x: number; y: number; trigger: HTMLElement } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<{ person: string; name: string } | null>(null);
+  const [tab, setTab] = useState<{ person: string; name: ActionTab['id'] } | null>(null);
   const [openedFamily, setOpenedFamily] = useState<{ selected: string; family: string; person: string; child?: string } | null>(null);
   const familyDetail = openedFamily?.selected === selected && tree.families.has(openedFamily.family) ? openedFamily : null;
   const select = useCallback((id: string) => {
@@ -156,6 +156,13 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
   }, [menu]);
+  function openPersonAction(person: string, name: ActionTab['id'] | null) {
+    select(person);
+    setPanelOpen(true);
+    setTab(name ? { person, name } : null);
+    closeMenu(true);
+    panelRef.current?.scrollTo({ top: 0 });
+  }
   function showFamily(familyId: string, child?: string) {
     const family = tree.families.get(familyId);
     const person = child ?? family?.partners[0] ?? family?.children[0]?.personId;
@@ -230,19 +237,23 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
         </div>
         <PanelResizeHandle panelId="person-details-panel" preferredWidth={preferredPanelWidth}
           onResize={setDragPanelWidth} onCommit={(width) => store(panelWidthKey, String(width))} />
-        <aside id="person-details-panel" ref={panelRef} className={`panel${panelOpen ? ' open' : ''}`} data-testid="panel">
-          <PersonPanel tree={tree} personId={selected} me={me} onSelect={select} onSetMe={setMe} onHeadingClick={() => setPanelOpen((v) => !v)} open={panelOpen}>
-            <button type="button" className="more" aria-label="More actions" title="More actions" aria-haspopup="true" onClick={(event) => {
-              const box = event.currentTarget.getBoundingClientRect();
-              openMenu({ person: selected }, box.left, box.bottom, event.currentTarget);
-            }}>⋯</button>
+        <aside aria-label="Selected person" id="person-details-panel" ref={panelRef} className={`panel${panelOpen ? ' open' : ''}`} data-testid="panel">
+          <PersonPanel tree={tree} personId={selected} me={me} onSelect={select}
+            onHeadingClick={() => setPanelOpen((v) => !v)} open={panelOpen}
+            more={
+              <button type="button" className="more" aria-label="More actions" title="More actions" aria-haspopup="true" onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect();
+                openMenu({ person: selected }, box.right - 225, box.bottom, event.currentTarget);
+              }}>⋯</button>
+            }>
             <ActionTabs
-              label="Edit this person"
+              isMe={me === selected}
+              onToggleMe={() => setMe(me === selected ? null : selected)}
               active={tab?.person === selected ? tab.name : null}
               onChange={(name) => setTab(name ? { person: selected, name } : null)}
               tabs={[
                 { id: 'details', label: 'Details and facts', content: <DetailPanel key={selected} id={selected} /> },
-                ...(can.includes('edit') ? [{ id: 'add', label: 'Add relative', content: <AddPerson key={selected} tree={tree} anchor={selected} version={version} onSaved={select} /> }] : []),
+                ...(can.includes('edit') ? [{ id: 'add' as const, label: 'Add relative', content: <AddPerson key={selected} tree={tree} anchor={selected} version={version} onSaved={select} /> }] : []),
                 { id: 'links', label: 'Family links', content: (
                   <ul className="family-links">{[...tree.families.values()].filter((family) => family.partners.includes(selected) ||
                     family.children.some((child) => child.personId === selected)).map((family) => {
@@ -252,8 +263,8 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
                       {' · '}{family.children.length} children
                     </button></li>;
                   })}</ul>) },
-                ...(can.includes('merge') ? [{ id: 'merge', label: 'Merge', content: <MergePanel key={selected} person={selected} /> }] : []),
-                ...(can.includes('edit') ? [{ id: 'remove', label: 'Delete…', danger: true, content: <RemovalPanel key={selected} target={{ person: selected }} /> }] : []),
+                ...(can.includes('merge') ? [{ id: 'merge' as const, label: 'Merge with another person', content: <MergePanel key={selected} person={selected} /> }] : []),
+                ...(can.includes('edit') ? [{ id: 'remove' as const, label: 'Delete person', danger: true, content: <RemovalPanel key={selected} target={{ person: selected }} /> }] : []),
               ]}
             />
             {familyDetail && <details open key={JSON.stringify([familyDetail.family, familyDetail.child])}>
@@ -287,10 +298,10 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
           const id = menu.target.person;
           return <>
             <strong dir="auto">{tree.people.get(id)?.name}</strong>
-            <button type="button" onClick={() => { select(id); setPanelOpen(true); closeMenu(true); }}>View details</button>
+            <button type="button" onClick={() => openPersonAction(id, null)}>View details</button>
             {can.includes('edit') && <>
-              <button type="button" onClick={() => { select(id); setPanelOpen(true); setTab({ person: id, name: 'details' }); closeMenu(true); }}>Edit details</button>
-              <button type="button" onClick={() => { select(id); setPanelOpen(true); setTab({ person: id, name: 'add' }); closeMenu(true); }}>Add relative</button>
+              <button type="button" onClick={() => openPersonAction(id, 'details')}>Edit details</button>
+              <button type="button" onClick={() => openPersonAction(id, 'add')}>Add relative</button>
             </>}
             {can.includes('members') && <button type="button" onClick={() => {
               closeMenu(true);
@@ -302,6 +313,8 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
             <button type="button" onClick={() => { store(meKey, me === id ? null : id); select(id); closeMenu(true); }}>
               {me === id ? 'Clear This is me' : 'This is me'}
             </button>
+            {can.includes('merge') && <button type="button" onClick={() => openPersonAction(id, 'merge')}>Merge…</button>}
+            {can.includes('edit') && <button type="button" className="warn" onClick={() => openPersonAction(id, 'remove')}>Delete…</button>}
           </>;
         })() : ('candidates' in menu.target ? menu.target.candidates : [menu.target]).map(({ family, child }) => {
           const names = tree.families.get(family)?.partners.map((id) => tree.people.get(id)?.name).filter(Boolean).join(' and ');
