@@ -4,7 +4,7 @@ import type { Member } from '../access';
 import { Forbidden } from '../errors';
 
 export type Tx = Transaction<Database>;
-export interface ActionInfo { kind: 'import' | 'mark-deceased' | 'access' | 'edit' | 'add' | 'undo' | 'merge' | 'remove'; summary: string | (() => string); importId?: number; undoOf?: number }
+export interface ActionInfo { kind: 'export' | 'import' | 'mark-deceased' | 'access' | 'edit' | 'add' | 'undo' | 'merge' | 'remove'; summary: string | (() => string); importId?: number; undoOf?: number; keepEmpty?: boolean }
 /** The tree changed since the caller looked at it. */
 export class StaleError extends Error {
   constructor() { super('The tree changed after you looked at it.'); this.name = 'StaleError'; }
@@ -16,9 +16,11 @@ export interface Guard {
   joining?: true;
 }
 
-/** Access changes are not changes to the tree, so they never make a review or a list out of date. */
+export const NON_TREE_ACTIONS = ['access', 'export', 'import-no-change'] as const;
+
+/** Audit-only actions never make a review or a list out of date. */
 export async function latestActionId(d: Kysely<Database> | Tx): Promise<number> {
-  const r = await d.selectFrom('actions').select(({ fn }) => fn.max('id').as('id')).where('kind', '<>', 'access').executeTakeFirst();
+  const r = await d.selectFrom('actions').select(({ fn }) => fn.max('id').as('id')).where('kind', 'not in', NON_TREE_ACTIONS).executeTakeFirst();
   return r?.id ?? 0;
 }
 
@@ -52,6 +54,7 @@ export async function recordAction<T>(tx: Tx, actorId: string, info: ActionInfo,
     .returning('id').executeTakeFirstOrThrow();
   await sql`select set_config('familytree.action', ${String(id)}, true)`.execute(tx);
   const result = await fn(tx, id);
+  if (info.keepEmpty) return result;
   const n = await tx.selectFrom('changes').select(({ fn }) => fn.countAll<number>().as('n')).where('action_id', '=', id).executeTakeFirstOrThrow();
   if (Number(n.n) === 0) await tx.deleteFrom('actions').where('id', '=', id).execute();
   return result;

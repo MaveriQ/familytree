@@ -18,13 +18,13 @@ test("the viewer-role page data has no living person's details", async () => {
   const d = await seeded('rich-70.ged');
   const v = (await readTreeFor(d, viewer))!;
   expect(JSON.stringify(v)).not.toMatch(/Lenny|1960|private note text|chess/);
-  expect(v.can).toEqual(['read', 'export-without-living']);
+  expect(v.can).toEqual(['read']);
 });
 test('the editor sees everything but cannot export everything', async () => {
   const d = await seeded('rich-70.ged');
   const v = (await readTreeFor(d, editor))!;
   expect(v.can).not.toContain('export-everything');
-  expect(v.can).toContain('import');
+  expect(v.can).not.toContain('import');
 });
 test('start is the configured person when they are visible, and the first person otherwise', async () => {
   const d = await seeded('sample.ged');

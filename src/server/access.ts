@@ -19,8 +19,8 @@ export interface Access {
   see(personId: string): Visibility;
 }
 
-const OWNER_ONLY: Action[] = ['export-everything', 'originals', 'merge', 'members'];
-const VIEWER: Action[] = ['read', 'export-without-living'];
+const OWNER_ONLY: Action[] = ['import', 'export-everything', 'originals', 'merge', 'members'];
+const VIEWER: Action[] = ['read'];
 
 /**
  * The one permission check. Every read, edit, export and photo request is decided here,

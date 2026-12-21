@@ -6,15 +6,21 @@ import { writeGedcom } from '@/gedcom/write';
 import type { ConversionNote } from '@/gedcom/convert';
 import { accessFor, type Member } from '../access';
 import { storedFor } from '../redact';
-import { readSnapshot } from './action';
-import { Forbidden, loadStored } from './tree';
+import { recordAction, withMemberLock } from './action';
+import { assertCan, loadStored } from './tree';
 
-export async function exportFor(d: Kysely<Database>, member: Member, version: Dialect, living: 'include' | 'leave-out'):
+export async function exportFor(d: Kysely<Database>, member: Member, version: Dialect, living: 'include' | 'leave-out', reportOnly = false):
   Promise<{ fileName: string; text: string; notes: ConversionNote[] }> {
-  const stored = await readSnapshot(d, (tx) => loadStored(tx));
-  const a = accessFor(member, storedToTree(stored));
-  if (!a.can(living === 'include' ? 'export-everything' : 'export-without-living')) throw new Forbidden();
-  const { text, notes } = writeGedcom(storedFor(a, stored, living), version);
-  const day = new Date().toISOString().slice(0, 10);
-  return { fileName: `family-tree-${day}-${version}${living === 'leave-out' ? '-without-living' : ''}.ged`, text, notes };
+  assertCan(member, living === 'include' ? 'export-everything' : 'export-without-living');
+  return withMemberLock(d, member, async (tx) => {
+    const stored = await loadStored(tx);
+    const access = accessFor(member, storedToTree(stored));
+    const { text, notes } = writeGedcom(storedFor(access, stored, living), version);
+    const day = new Date().toISOString().slice(0, 10);
+    const fileName = `family-tree-${day}-${version}${living === 'leave-out' ? '-without-living' : ''}.ged`;
+    if (!reportOnly) await recordAction(tx, member.id, {
+      kind: 'export', summary: `Exported ${fileName}`, keepEmpty: true,
+    }, async () => {});
+    return { fileName, text, notes };
+  });
 }

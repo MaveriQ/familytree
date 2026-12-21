@@ -7,7 +7,7 @@ import { resetE2eDatabase } from './reset';
 import { E2E_ORIGIN } from './origin';
 import { signIn } from './sign-in';
 
-const PAGES = ['/', '/import', '/import/1', '/export', '/living', '/history', '/members'];
+const PAGES = ['/', '/import', '/import/1', '/export', '/living', '/history', '/members', '/settings'];
 const PUBLIC = ['/sign-in', '/sign-up'];
 const APIS = ['/api/export?version=7.0&living=include', '/api/export?version=7.0&living=leave-out', '/api/imports/1/original'];
 
@@ -44,11 +44,19 @@ test('a stranger sees no one', async ({ page, context }) => {
 });
 test('a viewer guessing addresses gets nothing private', async ({ page, context }) => {
   await signIn(context, 'viewer');
-  expect((await context.request.get(APIS[0])).status()).toBe(403);
-  expect((await context.request.get(APIS[2])).status()).toBe(403);
-  await page.goto('/members');
-  await expect(page.getByText('Only the owner can manage members.')).toBeVisible();
+  for (const api of APIS) expect((await context.request.get(api)).status()).toBe(403);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Export' })).toHaveCount(0);
+  expect((await page.goto('/members'))?.status()).toBe(404);
   await expect(page.getByRole('link', { name: 'Members' })).toHaveCount(0);
+});
+test('an editor can export but cannot see Import or Members', async ({ page, context }) => {
+  await signIn(context, 'editor');
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Export' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Import' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Members' })).toHaveCount(0);
+  expect((await page.goto('/members'))?.status()).toBe(404);
 });
 test('invite, join, change role, remove: each change is saved and takes effect on the next request', async ({ browser }) => {
   const ownerCtx = await browser.newContext({ baseURL: E2E_ORIGIN }); await signIn(ownerCtx, 'owner');

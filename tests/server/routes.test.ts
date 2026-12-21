@@ -44,7 +44,7 @@ describe('export', () => {
     as(role);
     expect((await exportGET(new Request(url('/api/export?version=7.0&living=include')))).status).toBe(status);
   });
-  test.each(['owner', 'editor', 'viewer'])('%s may export without living people, and gets no living details', async (role) => {
+  test.each(['owner', 'editor'])('%s may export without living people, and gets no living details', async (role) => {
     as(role);
     for (const v of ['5.5.1', '7.0']) {
       const res = await exportGET(new Request(url(`/api/export?version=${v}&living=leave-out`)));
@@ -57,10 +57,17 @@ describe('export', () => {
     as('viewer');
     for (const q of ['include', 'INCLUDE', 'Include']) expect((await exportGET(new Request(url(`/api/export?version=7.0&living=${q}`)))).status).toBe(403);
   });
-  test('the owner can read what was written differently', async () => {
+  test('an export is recorded once and a report does not create an entry', async () => {
     as('owner');
+    const entries = () => asMember((d, member) => listHistory(d, member)).then((rows) => rows.filter((row) => row.kind === 'export'));
+    const before = await entries();
     const res = await exportGET(new Request(url('/api/export?version=5.5.1&living=include&report=1')));
     expect(Array.isArray((await res.json()).notes)).toBe(true);
+    expect(await entries()).toEqual(before);
+    expect((await exportGET(new Request(url('/api/export?version=5.5.1&living=include')))).status).toBe(200);
+    const after = await entries();
+    expect(after).toHaveLength(before.length + 1);
+    expect(after[0].summary).toMatch(/^Exported family-tree-.*-5\.5\.1\.ged$/);
   });
   test('a missing or unknown version is refused', async () => {
     expect((await exportGET(new Request(url('/api/export?living=include')))).status).toBe(400);
@@ -84,13 +91,15 @@ describe('uploads', () => {
     as('viewer');
     expect((await upload(good)).status).toBe(403);
     as('editor');
+    expect((await upload(good)).status).toBe(403);
+    as('owner');
     const bad = await upload('0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 @I1@ INDI\n2 NAME x\n0 TRLR');
     expect([bad.status, (await bad.json()).line]).toEqual([400, 5]);
     const n = await asMember((d) => d.selectFrom('imports').select('id').where('status', '=', 'pending').execute());
     expect(n.length).toBe(pending);
   });
-  test('a good file is kept for review', async () => {
-    as('editor');
+  test('an owner’s good file is kept for review', async () => {
+    as('owner');
     const res = await upload(good);
     expect(res.status).toBe(201);
     expect(typeof (await res.json()).id).toBe('number');
@@ -110,7 +119,7 @@ describe('pages', () => {
   test("a person who is not deceased is never in a viewer's page data, export or checks", async () => {
     as('viewer');
     const view = (await asMember(async (d, m) => readTreeFor(d, m)))!;
-    const exp = await (await exportGET(new Request(url('/api/export?version=7.0&living=leave-out')))).text();
-    for (const secret of LIVING_SECRETS) { expect(JSON.stringify(view)).not.toContain(secret); expect(exp).not.toContain(secret); }
+    expect((await exportGET(new Request(url('/api/export?version=7.0&living=leave-out')))).status).toBe(403);
+    for (const secret of LIVING_SECRETS) expect(JSON.stringify(view)).not.toContain(secret);
   });
 });

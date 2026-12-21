@@ -3,7 +3,7 @@ import type { Database } from '@/db/schema';
 import { equalValue, reverseFields, type UndoConflict } from '@/edit/reverse-fields';
 import type { Member } from '../access';
 import { AccessError, Forbidden } from '../errors';
-import { latestActionId, readSnapshot, withAction, type Tx } from './action';
+import { latestActionId, NON_TREE_ACTIONS, readSnapshot, withAction, type Tx } from './action';
 import { assertCan } from './tree';
 
 const keys: Record<string, readonly string[]> = {
@@ -15,8 +15,8 @@ type Change = { table: string; key: Row; before: Row | null; saved: Row | null }
 type Reversal = Change & { current: Row | null; next: Row | null };
 
 export function canReviewUndo(kind: string, owner = false) {
-  return ['add', 'edit', 'remove', 'import', 'mark-deceased', 'undo'].includes(kind) ||
-    (kind === 'merge' && owner);
+  return ['add', 'edit', 'remove', 'mark-deceased', 'undo'].includes(kind) ||
+    (owner && (kind === 'import' || kind === 'merge'));
 }
 
 function allowed(member: Member) {
@@ -68,7 +68,7 @@ async function plan(tx: Tx, member: Member, target: number, chosen: ReadonlySet<
     !before || !saved || table === 'family_children' || table === 'family_partners');
   const later = await tx.selectFrom('actions').innerJoin('members', 'actions.member_id', 'members.id')
     .select(['actions.id', 'actions.summary', 'members.name as author'])
-    .where('actions.id', '>', target).where('actions.kind', '<>', 'access')
+    .where('actions.id', '>', target).where('actions.kind', 'not in', NON_TREE_ACTIONS)
     .orderBy('actions.id').limit(30).execute();
   let blocked = relationship && version !== target;
   for (const change of grouped) {

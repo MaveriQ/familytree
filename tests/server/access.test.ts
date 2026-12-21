@@ -4,8 +4,8 @@ import { cousins } from '../fixtures/families';
 
 test.each([
   ['owner', ['read', 'edit', 'import', 'export-without-living', 'export-everything', 'history', 'originals', 'merge', 'members', 'photos']],
-  ['editor', ['read', 'edit', 'import', 'export-without-living', 'history', 'photos']],
-  ['viewer', ['read', 'export-without-living']],
+  ['editor', ['read', 'edit', 'export-without-living', 'history', 'photos']],
+  ['viewer', ['read']],
 ] as const)('%s may', (role, allowed) => {
   const a = accessFor({ id: 'x', name: 'X', role } as Member, cousins);
   expect(ALL_ACTIONS.filter((x) => a.can(x))).toEqual(allowed);

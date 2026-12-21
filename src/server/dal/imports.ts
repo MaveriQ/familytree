@@ -8,7 +8,7 @@ import { toStored } from '@/gedcom/store';
 import type { Problem } from '@/gedcom/node';
 import { applyImport, buildReview, idAllocator, type Decisions, type Review } from '@/import/review';
 import type { Member } from '../access';
-import { latestActionId, readSnapshot, StaleError, withAction, withMemberLock } from './action';
+import { latestActionId, readSnapshot, recordAction, StaleError, withAction, withMemberLock } from './action';
 import { assertCan, Forbidden, loadStored, saveStored } from './tree';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -71,7 +71,7 @@ export async function applyPendingImport(d: Kysely<Database>, member: Member, id
   if (row.status !== 'pending') return { alreadyApplied: true };
   const { stored: incoming } = readFile(row.bytes);
   try {
-    return await withAction(d, member, { kind: 'import', summary: `Imported ${row.file_name}`, importId: id }, async (tx, actionId) => {
+    return await withAction(d, member, { kind: 'import', summary: `Imported ${row.file_name}`, importId: id, keepEmpty: true }, async (tx, actionId) => {
       const existing = await loadStored(tx);
       const historical = await tx.selectFrom('changes').select('row_key').distinct()
         .where('table_name', 'in', ['people', 'families', 'records']).execute();
@@ -81,8 +81,10 @@ export async function applyPendingImport(d: Kysely<Database>, member: Member, id
       const n = after.people.length - existing.people.length;
       const m = Object.values(decisions.details).filter((c) => c !== 'skip').length;
       const changed = await tx.selectFrom('changes').select('id').where('action_id', '=', actionId).limit(1).executeTakeFirst();
-      if (!changed) {                                   // nothing in the file changed the tree: no action is kept
-        await tx.updateTable('imports').set({ status: 'applied', action_id: null }).where('id', '=', id).execute();
+      if (!changed) {
+        await tx.updateTable('actions').set({ kind: 'import-no-change', summary: `Imported ${row.file_name}: no tree changes` })
+          .where('id', '=', actionId).execute();
+        await tx.updateTable('imports').set({ status: 'applied', action_id: actionId }).where('id', '=', id).execute();
         return { unchanged: true } as const;
       }
       await tx.updateTable('actions').set({ summary: `Imported ${row.file_name}: ${n} new ${n === 1 ? 'person' : 'people'}, ${m} ${m === 1 ? 'detail' : 'details'}` }).where('id', '=', actionId).execute();
@@ -112,9 +114,14 @@ export async function cancelImport(d: Kysely<Database>, member: Member, id: numb
 /** The file exactly as uploaded. Owners only, and only once it has been applied. */
 export async function originalFile(d: Kysely<Database>, member: Member, id: number): Promise<{ fileName: string; bytes: Uint8Array }> {
   assertCan(member, 'originals');
-  const row = await pending(d, id);
-  if (row.status !== 'applied') throw new ImportError('This file has not been imported.');
-  return { fileName: row.file_name, bytes: new Uint8Array(row.bytes) };
+  return withMemberLock(d, member, async (tx) => {
+    const row = await pending(tx, id);
+    if (row.status !== 'applied') throw new ImportError('This file has not been imported.');
+    await recordAction(tx, member.id, {
+      kind: 'export', summary: `Exported original import ${row.file_name}`, importId: id, keepEmpty: true,
+    }, async () => {});
+    return { fileName: row.file_name, bytes: new Uint8Array(row.bytes) };
+  });
 }
 
 /** For `npm run db:import` and the browser tests: a whole file into a tree with nothing in it, in one action, keeping the file's ids. */

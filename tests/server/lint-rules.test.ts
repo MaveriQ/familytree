@@ -16,7 +16,7 @@ test('the server side of Clerk is for src/server/auth and src/proxy.ts only', as
   for (const f of ['src/app/page.tsx', 'src/ui/Shell.tsx', 'src/app/layout.tsx', 'src/server/dal/member.ts']) expect(await errorsFor(f, SERVER)).toBeGreaterThan(0);
 });
 test("Clerk's components are for the layout, the sign-in pages, the account button and the account switch only", async () => {
-  for (const f of ['src/app/layout.tsx', 'src/app/sign-in/[[...sign-in]]/page.tsx', 'src/app/sign-up/[[...sign-up]]/page.tsx', 'src/ui/AccountButton.tsx', 'src/ui/SwitchAccount.tsx'])
+  for (const f of ['src/app/layout.tsx', 'src/app/sign-in/[[...sign-in]]/page.tsx', 'src/app/sign-up/[[...sign-up]]/page.tsx', 'src/ui/ClerkAccountButton.tsx', 'src/ui/SwitchAccount.tsx'])
     expect(await errorsFor(f, UI)).toBe(0);
   for (const f of ['src/app/page.tsx', 'src/ui/Shell.tsx', 'src/ui/Gate.tsx', 'src/server/auth/identity.ts']) expect(await errorsFor(f, UI)).toBeGreaterThan(0);
 });

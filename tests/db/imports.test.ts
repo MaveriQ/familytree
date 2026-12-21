@@ -29,6 +29,8 @@ test('upload, review, apply: one action; the original kept unchanged', async () 
   expect(await d.selectFrom('actions').where('kind', '=', 'import').select('id').execute()).toHaveLength(2);   // seeding was one
   expect((await d.selectFrom('actions').select('summary').orderBy('id', 'desc').executeTakeFirstOrThrow()).summary).toMatch(/^Imported second\.ged: 0 new people, \d+ details$/);
   expect(Buffer.from((await originalFile(d, owner, id)).bytes)).toEqual(bytes);
+  expect(await d.selectFrom('actions').select(['kind', 'summary']).where('kind', '=', 'export').execute())
+    .toEqual([{ kind: 'export', summary: 'Exported original import second.ged' }]);
 });
 test('a tree that changed after the review is not changed by apply', async () => {
   const d = await seeded('sample.ged');
@@ -66,13 +68,15 @@ test('a review applied straight after it is made is not rejected as stale by its
   const { review, based } = await reviewImport(d, owner, id, chosenAnswers);
   expect(await applyPendingImport(d, owner, id, allSuggested(review, chosenAnswers), based)).toMatchObject({ actionId: expect.any(Number) });
 });
-test('an import that changes nothing keeps no action, and says so', async () => {
+test('an import that changes nothing is audited without advancing the tree revision', async () => {
   const d = await seeded('sample.ged');
   const id = await uploadImport(d, owner, 'sample.ged', file('sample.ged'));
   const { review, based } = await reviewImport(d, owner, id, {});
   expect(review.nothingNew).toBe(true);
   expect(await applyPendingImport(d, owner, id, allSuggested(review, {}), based)).toEqual({ unchanged: true });
-  expect(await d.selectFrom('actions').select('id').execute()).toHaveLength(1);
+  expect(await d.selectFrom('actions').select(['kind', 'summary']).where('kind', '=', 'import-no-change').execute())
+    .toEqual([{ kind: 'import-no-change', summary: 'Imported sample.ged: no tree changes' }]);
+  expect((await reviewImport(d, owner, await uploadImport(d, owner, 'sample.ged', file('sample.ged')))).based).toBe(based);
 });
 test('a failure part way through leaves the tree as it was', async () => {
   const d = await seeded('sample.ged');
@@ -89,9 +93,10 @@ test('a broken file names its line and stores nothing', async () => {
     .rejects.toMatchObject({ line: 5 });
   expect(await d.selectFrom('imports').selectAll().execute()).toEqual([]);
 });
-test('viewers cannot import; editors cannot download originals', async () => {
+test('viewers and editors cannot import; editors cannot download originals', async () => {
   const d = await seeded('sample.ged');
   await expect(uploadImport(d, viewer, 'x.ged', file('second.ged'))).rejects.toBeInstanceOf(Forbidden);
+  await expect(uploadImport(d, editor, 'x.ged', file('second.ged'))).rejects.toBeInstanceOf(Forbidden);
   const id = await importAll(d, owner, 'tests/fixtures/second.ged');
   await expect(originalFile(d, editor, id)).rejects.toBeInstanceOf(Forbidden);
 });
@@ -105,7 +110,7 @@ test('the whole import can be reversed from history', async () => {
 });
 test('only the member who uploaded a file can review it', async () => {
   const d = await seeded('sample.ged');
-  const id = await uploadImport(d, editor, 'second.ged', file('second.ged'));
-  await expect(reviewImport(d, owner, id, {})).rejects.toBeInstanceOf(Forbidden);
-  await expect(reviewImport(d, editor, id, {})).resolves.toBeDefined();
+  const id = await uploadImport(d, owner, 'second.ged', file('second.ged'));
+  await expect(reviewImport(d, editor, id, {})).rejects.toBeInstanceOf(Forbidden);
+  await expect(reviewImport(d, owner, id, {})).resolves.toBeDefined();
 });

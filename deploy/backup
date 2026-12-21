@@ -18,6 +18,35 @@ flock -n 9
 trap 'rm -f -- tree.dump metadata.txt SHA256SUMS' EXIT
 compose=$deployment_dir/production
 
+database_fingerprint() {
+  "$compose" exec -T db psql -XqAt -U familytree -d familytree < "$deployment_dir/verify-tree.sql" |
+    sha256sum | cut -d ' ' -f 1
+}
+
+fingerprint=$(database_fingerprint)
+if [[ ${FAMILY_BACKUP_FORCE:-0} != 1 ]]; then
+  previous=$(restic snapshots --host "$RESTIC_HOST" --tag familytree --latest 1 --json |
+    python3 -c '
+import json
+import sys
+
+snapshots = json.load(sys.stdin) or []
+if snapshots:
+    latest = max(snapshots, key=lambda snapshot: snapshot["time"])
+    print(latest["id"])
+')
+  if [[ -n $previous ]]; then
+    metadata=$(restic dump "$previous" /metadata.txt)
+    previous_fingerprint=$(awk -F= '$1 == "data_fingerprint_v1" { print $2 }' <<< "$metadata")
+    if [[ $fingerprint == "$previous_fingerprint" ]]; then
+      echo 'Family tree database unchanged since the latest off-site snapshot. Skipping backup.'
+      restic check
+      "$deployment_dir/backup-alert" success
+      exit 0
+    fi
+  fi
+fi
+
 # Use the image actually attached to the app container, including when it is
 # stopped for maintenance. The runbook serializes backups and releases.
 container=$("$compose" ps -a -q app)
@@ -34,6 +63,12 @@ sha256sum tree.dump > SHA256SUMS
 read -r checksum _ < SHA256SUMS
 printf 'release_commit=%s\nmigration=%s\ntimestamp_utc=%s\ndump_sha256=%s\n' \
   "$commit" "$migration" "$timestamp" "$checksum" > metadata.txt
+# A write during the dump may make the first fingerprint differ from the archive.
+# Keep that backup, but allow the next run to establish a verified baseline.
+after_fingerprint=$(database_fingerprint)
+if [[ $after_fingerprint == "$fingerprint" ]]; then
+  printf 'data_fingerprint_v1=%s\n' "$fingerprint" >> metadata.txt
+fi
 restic backup --host "$RESTIC_HOST" --tag familytree tree.dump metadata.txt SHA256SUMS
 restic forget --host "$RESTIC_HOST" --tag familytree --group-by host,tags \
   --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune

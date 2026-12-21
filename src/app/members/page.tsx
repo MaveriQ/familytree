@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { inviteSender } from '@/server/auth/invite-sender';
 import { listMembers, retryRevocations } from '@/server/dal/members';
@@ -10,8 +11,9 @@ export default async function Page() {
   return (
     <Shell current="members" title="Members">
       {async ({ can }) => {
-        if (!can.includes('members')) return <p>Only the owner can manage members.</p>;
+        if (!can.includes('members')) notFound();
         const rows = await asMember(async (d, m) => {
+          if (m.role !== 'owner') notFound();
           try { await retryRevocations(d, await inviteSender(), { limit: 3, timeoutMs: 1000 }); } catch { /* the email service can't be reached just now: the list still shows */ }
           return listMembers(d, m);
         });

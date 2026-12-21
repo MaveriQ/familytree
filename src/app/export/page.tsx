@@ -6,7 +6,9 @@ export default async function Page() {
   await connection();
   return (
     <Shell current="export" title="Export">
-      {async ({ can }) => <ExportPanel canEverything={can.includes('export-everything')} />}
+      {async ({ can }) => can.includes('export-without-living')
+        ? <ExportPanel canEverything={can.includes('export-everything')} />
+        : <p>You don&apos;t have permission to export files.</p>}
     </Shell>
   );
 }

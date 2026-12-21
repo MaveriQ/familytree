@@ -9,8 +9,9 @@ export async function GET(request: Request): Promise<Response> {
   // Only an explicit request for everything asks for everything; the check decides whether this member may have it.
   const living = (q.get('living') ?? '').toLowerCase() === 'include' ? 'include' : 'leave-out';
   try {
-    const out = await asMember((d, member) => exportFor(d, member, version, living));
-    if (q.get('report') === '1') return Response.json({ notes: out.notes }, { headers: { 'Cache-Control': 'no-store' } });
+    const reportOnly = q.get('report') === '1';
+    const out = await asMember((d, member) => exportFor(d, member, version, living, reportOnly));
+    if (reportOnly) return Response.json({ notes: out.notes }, { headers: { 'Cache-Control': 'no-store' } });
     return new Response(out.text, {
       headers: {
         'Content-Type': 'text/plain; charset=utf-8',
