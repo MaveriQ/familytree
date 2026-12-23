@@ -14,7 +14,9 @@ from this folder and visit http://localhost:8080. No npm install, external fonts
 
 ## Deploy
 
-Deploy the folder contents to any static web host. All page and asset references are relative, and navigation uses section anchors. Change the `appUrl` value in `config.js` to the actual product entry URL, e.g. `/app` or `https://app.shajra.site/`. The current default points at the existing demo (`https://shajra.site/`). If the landing replaces the root of that URL, update the destination first to avoid a self-link. The HTML fallback hrefs can also be updated for visitors with JavaScript disabled.
+On https://shajra.site this page is served to signed-out visitors at `/`, and signed-in members get the app. Publish changes with `deploy/publish-landing` (see `deploy/README.md`). The app links go to `/sign-in`, set by `appUrl` in `config.js` and by the HTML fallback hrefs.
+
+All asset references are relative. A new top-level file also needs adding to `deploy/publish-landing` and the `@landing` matcher in `deploy/shared-proxy/familytree.caddy`.
 
 ## What is included
 

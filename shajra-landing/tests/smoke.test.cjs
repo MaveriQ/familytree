@@ -53,4 +53,7 @@ ids['zoom-reset'].click();assert.equal(ids['zoom-level'].textContent,'100%');
 menu.click();assert.equal(menu.getAttribute('aria-expanded'),'true');
 menu.click();assert.equal(menu.getAttribute('aria-expanded'),'false');
 assert.equal(appLink.href,'/app');
+const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+assert.match(read('config.js'),/appUrl:\s*'\/sign-in'/);
+assert.ok(!read('index.html').includes('href="https://shajra.site/"'));
 console.log('PASS: sample rendering, branch and whole tree, person navigation, search, zoom, menu and app URL.');
