@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { E2E_ORIGIN } from './origin';
 import { resetE2eDatabase } from './reset';
 import { signIn } from './sign-in';
+import { makeDb } from '../../src/db/client';
+import { withAction } from '../../src/server/dal/action';
 
 test.beforeEach(async () => { await resetE2eDatabase(); });
 
@@ -69,4 +71,36 @@ test('an invitee joins with the linked person as Home Person, centred on them', 
   await expect(p.getByText('your mother', { exact: true })).toBeVisible();
   await p.getByRole('button', { name: 'Home Person' }).click();
   await expect(p.getByRole('heading', { name: 'Salma Aziz' })).toBeVisible();
+});
+
+test('the invitation cannot be sent while the name is still being checked', async ({ page, context }) => {
+  await signIn(context, 'owner');
+  const f = await form(page);
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route('**/members', async (route) => { if (route.request().method() === 'POST') await held; await route.continue(); });
+  await page.getByLabel('Email address').fill('salma@example.com');
+  await f.name.fill('Salma Aziz');
+  await expect(page.getByText('Checking…')).toBeVisible();
+  await expect(f.send).toBeDisabled();
+  release();
+  await expect(f.check).toBeVisible();
+  await expect(f.send).toBeEnabled();
+});
+
+test('a person removed before sending loses the check', async ({ page, context }) => {
+  await signIn(context, 'owner');
+  const f = await form(page);
+  await page.getByLabel('Email address').fill('salma@example.com');
+  await f.name.fill('Salma Aziz');
+  await expect(f.check).toBeVisible();
+  const d = makeDb(process.env.E2E_DATABASE_URL!);
+  try {
+    await withAction(d, { id: 'local-owner', role: 'owner' }, { kind: 'remove', summary: 'gone' }, async (tx) => {
+      await tx.updateTable('people').set({ deleted_at: new Date() }).where('id', '=', 'I4').execute();
+    });
+  } finally { await d.destroy(); }
+  await f.send.click();
+  await expect(page.getByText('That person is no longer in the tree. Pick them again.')).toBeVisible();
+  await expect(f.check).toHaveCount(0);
 });

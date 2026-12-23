@@ -14,7 +14,7 @@ export function useBrowserHomePerson(storeKey: string, neverSet: boolean, known:
     if (saved === null) return;
     if (!neverSet) { store(key, null); return; }
     if (!known(saved)) return;
-    saveHomePerson(saved).then((r) => {
+    saveHomePerson(saved, true).then((r) => {
       if ('error' in r) return;
       store(key, null);
       router.refresh();

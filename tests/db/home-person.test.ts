@@ -69,3 +69,16 @@ test('merging two people moves a Home Person to the survivor', async () => {
   await mergePerson(d, { ...owner, revision: 0 }, 'I3', 'I4', await latestActionId(d));
   expect((await memberRow(d, id)).home_person).toBe('I3');
 });
+
+test('copying an old browser choice never overwrites what the server already has', async () => {
+  await setHomePerson(d, editor, 'I3', { onlyIfNeverSet: true });
+  await setHomePerson(d, editor, 'I4', { onlyIfNeverSet: true });
+  expect((await memberRow(d, 'local-editor')).home_person).toBe('I3');
+  await setHomePerson(d, editor, null);
+  await setHomePerson(d, editor, 'I1', { onlyIfNeverSet: true });
+  expect((await memberRow(d, 'local-editor')).home_person).toBe('');
+});
+test('changing anything besides the Home Person still needs an action', async () => {
+  await expect(d.updateTable('members').set({ home_person: 'I1', name: 'Changed' }).where('id', '=', 'local-editor').execute())
+    .rejects.toThrow('every change must belong to an action');
+});

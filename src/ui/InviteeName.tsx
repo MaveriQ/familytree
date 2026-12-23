@@ -11,7 +11,8 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 export default function InviteeName({ name, person, onChange }: {
   name: string;
   person: string | null;
-  onChange: (name: string, person: string | null) => void;
+  /** `checking` is true until the tree has answered for this name; the form must not be sent before that. */
+  onChange: (name: string, person: string | null, checking: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const sequence = useRef(0);
@@ -27,11 +28,11 @@ export default function InviteeName({ name, person, onChange }: {
     if (request !== sequence.current || input.current?.value !== value) return;
     setFound(next);
     const exact = next.results.filter((r) => same(r.name, value));
-    if (!next.more && exact.length === 1) onChange(value, exact[0].id);
+    onChange(value, !next.more && exact.length === 1 ? exact[0].id : null, false);
   }
 
   function type(value: string) {
-    onChange(value, null);
+    onChange(value, null, !!value.trim());
     setFound(null);
     const request = ++sequence.current;
     if (debounce.current) clearTimeout(debounce.current);
@@ -44,6 +45,7 @@ export default function InviteeName({ name, person, onChange }: {
       <p>
         <label>Name <input ref={input} value={name} onChange={(e) => type(e.target.value)} required maxLength={100} autoComplete="off" /></label>
         <span role="status">
+          {!person && !!name.trim() && found?.query !== name && <span className="help">Checking…</span>}
           {person && <span className="in-tree" role="img" aria-label="In the tree" title="In the tree">✓</span>}
           {answer && !answer.failed && !answer.results.length && <span className="not-in-tree"><span aria-hidden="true">✗</span> Not in the tree</span>}
           {answer && !!answer.results.length && <span className="help">Pick the right person</span>}
@@ -54,7 +56,7 @@ export default function InviteeName({ name, person, onChange }: {
         <ul className="invitee-matches" role="listbox" aria-label="Matching people">
           {answer.results.map((r) => (
             <li key={r.id} role="option" aria-selected={false}>
-              <button type="button" dir="auto" onClick={() => { sequence.current++; onChange(r.name, r.id); }}>
+              <button type="button" dir="auto" onClick={() => { sequence.current++; onChange(r.name, r.id, false); }}>
                 {r.name}
                 {!!r.parents.length && <small>Parents · {r.parents.join(', ')}</small>}
                 {!!r.partners.length && <small>Partners · {r.partners.join(', ')}</small>}

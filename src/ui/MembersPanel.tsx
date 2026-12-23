@@ -24,6 +24,7 @@ export default function MembersPanel({ rows }: { rows: MemberRow[] }) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [person, setPerson] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const [email, setEmail] = useState('');
   const [role, setNewRole] = useState<Role>('viewer');
   const onlyOwner = rows.filter((r) => r.role === 'owner' && r.canSignIn).length <= 1;
@@ -33,6 +34,7 @@ export default function MembersPanel({ rows }: { rows: MemberRow[] }) {
     try { r = await work(); } catch { r = { error: 'That did not work. Check your connection and try again.' }; }
     setResult(r); setConfirming(null);
     if ('message' in r) { after?.(); router.refresh(); }
+    else if (r.error.startsWith('That person is no longer in the tree')) setPerson(null);
   });
 
   return (
@@ -40,7 +42,7 @@ export default function MembersPanel({ rows }: { rows: MemberRow[] }) {
       <p role="status">{result?.message}{result?.error && <span role="alert">{result.error}</span>}</p>
       <form onSubmit={(e) => { e.preventDefault(); act(() => invite(name, email, role, person ?? undefined), () => { setName(''); setPerson(null); setEmail(''); }); }}>
         <h3>Invite someone</h3>
-        <InviteeName name={name} person={person} onChange={(n, p) => { setName(n); setPerson(p); }} />
+        <InviteeName name={name} person={person} onChange={(n, p, c) => { setName(n); setPerson(p); setChecking(c); }} />
         <p><label>Email address <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label></p>
         <fieldset>
           <legend>What can they do?</legend>
@@ -52,7 +54,7 @@ export default function MembersPanel({ rows }: { rows: MemberRow[] }) {
           ))}
         </fieldset>
         <p className="help">Editors are trusted with everything about living family members. Invite anyone who shouldn&apos;t have that as view-only.</p>
-        <p><button type="submit" disabled={busy}>Send invitation</button></p>
+        <p><button type="submit" disabled={busy || checking}>Send invitation</button></p>
       </form>
       <table>
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
