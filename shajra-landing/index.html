@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcfaf6">
+  <meta name="description" content="Shajra helps families map their relationships, organize family history and explore connections across generations.">
+  <title>Shajra — Your family, connected.</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/brand/leaves/logo.svg">
+  <link rel="icon" sizes="32x32" href="./assets/brand/leaves/favicon-32.png">
+  <link rel="apple-touch-icon" href="./assets/brand/leaves/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./config.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell nav-shell">
+      <a href="#main" class="brand" aria-label="Shajra home">
+        <img src="./assets/brand/leaves/logo.svg" width="38" height="38" alt="">
+        <span>shajra<span class="brand-dot">.</span></span>
+      </a>
+      <button class="menu-toggle" type="button" aria-controls="navigation" aria-expanded="false" aria-label="Open menu"><span></span><span></span></button>
+      <nav id="navigation" aria-label="Main navigation">
+        <a href="#explore">Explore</a>
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#faq">FAQ</a>
+        <a class="button button-outline nav-cta app-link" href="https://shajra.site/">Open app <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero shell" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="hero-kicker"><span class="leaf-dot" aria-hidden="true"></span> A home for your family's history</div>
+        <h1 id="hero-title">Your roots.<br> Your people.<br> <em>Your story.</em></h1>
+        <p class="lead">Build a living family tree, discover how everyone is connected, and preserve the stories that make your family yours.</p>
+        <div class="hero-actions">
+          <a class="button button-primary app-link" href="https://shajra.site/">Open Shajra <span aria-hidden="true">↗</span></a>
+          <a class="button button-text" href="#explore">Try the sample tree <span aria-hidden="true">↓</span></a>
+        </div>
+        <p class="hero-note">Start with one person. Grow across generations.</p>
+      </div>
+      <div class="preview-wrap" id="explore" tabindex="-1">
+        <div class="preview-glow" aria-hidden="true"></div>
+        <div class="preview">
+          <div class="preview-top">
+            <div class="preview-title"><img src="./assets/brand/leaves/logo.svg" alt="" width="24" height="24"><div><strong>The Khan family</strong><small>Interactive sample</small></div></div>
+            <div class="sample-label"><span></span> Example data</div>
+          </div>
+          <div class="preview-tools">
+            <div class="search-wrap"><span class="search-icon" aria-hidden="true"></span><input id="person-search" type="search" aria-label="Find a sample family member" placeholder="Find a person" autocomplete="off" aria-controls="search-results" aria-expanded="false"><div id="search-results" class="search-results" hidden></div></div>
+            <div class="mode-switch" role="group" aria-label="Tree view">
+              <button type="button" data-mode="branch" aria-pressed="true">Family branch</button>
+              <button type="button" data-mode="whole" aria-pressed="false">Whole tree</button>
+            </div>
+          </div>
+          <div class="preview-body">
+            <div class="tree-pane">
+              <div id="tree-viewport" class="tree-viewport" aria-label="Sample family tree graph">
+                <div id="tree-scale" class="tree-scale"><div id="tree-stage" class="tree-stage"></div></div>
+              </div>
+              <div class="tree-controls" role="group" aria-label="Tree zoom">
+                <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+                <span id="zoom-level" aria-live="polite">100%</span>
+                <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+                <button type="button" id="zoom-reset" aria-label="Fit tree" title="Fit tree">⛶</button>
+              </div>
+            </div>
+            <aside class="person-detail" id="person-detail" aria-live="polite" aria-label="Selected person's profile"></aside>
+          </div>
+          <div class="preview-footer"><span id="tree-count">6 people · 3 generations</span><span class="preview-tip">Select any person to explore</span></div>
+        </div>
+        <div class="preview-caption"><span class="caption-line"></span> A tree you can actually explore — select a person, search, or change the view.</div>
+      </div>
+    </section>
+    <section class="feature-section" id="features" aria-labelledby="features-title">
+      <div class="shell">
+        <div class="section-head"><div><div class="eyebrow">Built for family connections</div><h2 id="features-title">More than names on a tree.</h2></div><p>Bring scattered names, dates, and relationships together in one place — and see the connections that matter.</p></div>
+        <div class="features-grid">
+          <article class="feature-card">
+            <div class="feature-art tree-art" aria-hidden="true"><div class="mini-tree"><i class="mini-line line-a"></i><i class="mini-line line-b"></i><i class="mini-line line-c"></i><div class="mini-node node-a"><span>FK</span></div><div class="mini-node node-b"><span>SK</span></div><div class="mini-node node-c"><span>OK</span></div><div class="mini-node node-d"><span>LK</span></div></div></div>
+            <h3>Explore your connections</h3><p>Move from a single person to an extended family tree. Find parents, partners, siblings and children without losing track of where you are.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-art profile-art" aria-hidden="true"><div class="mini-profile"><div class="mini-profile-top"><div class="mini-avatar">AK</div><div><div class="skeleton wide"></div><div class="skeleton short"></div></div></div><div class="mini-profile-row"><span>Birth year</span><b>1981</b></div><div class="mini-profile-row"><span>Family links</span><b>3</b></div></div></div>
+            <h3>Keep each story together</h3><p>Build individual profiles with names, life details and family links, so the information is always connected to the right person.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-art records-art" aria-hidden="true"><div class="file-stack"><div class="file-back"></div><div class="file-front"><div class="file-symbol"><span>↥</span><span>↧</span></div><div class="skeleton wide"></div><div class="skeleton short"></div></div><div class="record-bubble">↔</div></div></div>
+            <h3>Bring your history with you</h3><p>Already have family records? The existing app supports importing and exporting family data, so you don't have to start from scratch.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="how-section shell" id="how" aria-labelledby="how-title">
+      <div class="how-intro"><div class="eyebrow">Getting started</div><h2 id="how-title">One person is all it takes.</h2><p>You don't need a complete record of your family. Begin with what you know and build it one connection at a time.</p><a class="button button-primary app-link" href="https://shajra.site/">Open the app <span aria-hidden="true">↗</span></a></div>
+      <ol class="steps">
+        <li><div class="step-number">01</div><div><h3>Start with yourself</h3><p>Add a person, enter their details and give your tree a starting point.</p></div></li>
+        <li><div class="step-number">02</div><div><h3>Connect your relatives</h3><p>Add parents, partners, siblings and children. Expand your tree as you learn more.</p></div></li>
+        <li><div class="step-number">03</div><div><h3>Explore and preserve</h3><p>Navigate the relationships, revisit individual profiles and export your records when you need them.</p></div></li>
+      </ol>
+    </section>
+    <section class="faq-section" id="faq" aria-labelledby="faq-title"><div class="shell faq-layout">
+      <div><div class="eyebrow">Questions</div><h2 id="faq-title">Good to know.</h2><p>About Shajra and this first release.</p></div>
+      <div class="faq-list">
+        <details><summary>What is Shajra?<span aria-hidden="true">+</span></summary><p>Shajra is a family tree application designed to help people document their family history and explore relationships across generations. The current app began as a personal project and is being developed further.</p></details>
+        <details><summary>Can I explore the tree without creating an account?<span aria-hidden="true">+</span></summary><p>Yes. The interactive example on this page is available without signing in and uses fictional people. Access to the full app is separate.</p></details>
+        <details><summary>Can I use family records I already have?<span aria-hidden="true">+</span></summary><p>The existing app provides import and export screens. Check the app for supported formats and import options before uploading your records.</p></details>
+        <details><summary>Does this landing page collect family information?<span aria-hidden="true">+</span></summary><p>No. The sample preview operates in your browser and does not ask for your own family information. The linked application has its own access and data handling.</p></details>
+      </div>
+    </div></section>
+    <section class="closing shell"><div class="closing-panel"><div><h2>Every branch begins somewhere.</h2><p>Take the first step towards a family history you can keep building.</p></div><a class="button button-light app-link" href="https://shajra.site/">Open Shajra <span aria-hidden="true">↗</span></a><div class="closing-motif" aria-hidden="true"></div></div></section>
+  </main>
+  <footer class="footer shell">
+    <a class="brand footer-brand" href="#main" aria-label="Shajra home"><img src="./assets/brand/leaves/logo.svg" width="30" height="30" alt=""><span>shajra<span class="brand-dot">.</span></span></a>
+    <span>Family trees, made for people.</span>
+    <div><a href="#features">Features</a><a href="#faq">FAQ</a><a class="app-link" href="https://shajra.site/">App ↗</a></div>
+  </footer>
+</body>
+</html>
