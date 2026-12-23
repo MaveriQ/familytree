@@ -38,6 +38,8 @@ check GET  /                      'x__client_uat=1'                       landin
 check GET  /                      '__client_uat=1700000000'               app     "$private"
 check GET  /                      'a=b; __client_uat_AbC-1=1700000000'    app     "$private"
 check GET  '/?__clerk_handshake=t' ''                                     app     "$private"
+check GET  /                      '__client_uat=0; __clerk_handshake=t'   app     "$private"
+check GET  /                      '__clerk_handshake_nonce=t'             app     "$private"
 check POST /                      ''                                      app     "$private"
 for asset in /styles.css /app.js /config.js /assets/brand/leaves/logo.svg; do
   check GET "$asset" '' asset no-cache

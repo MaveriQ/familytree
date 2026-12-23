@@ -11,6 +11,7 @@ shajra.site {
 		path /
 		not header_regexp Cookie `(^|;\s*)__client_uat(_[A-Za-z0-9_-]+)?=[1-9]`
 		not vars_regexp {query} __clerk_
+		not header_regexp handshake Cookie `(^|;\s*)__clerk_handshake(_nonce)?=`
 	}
 	@landing path /styles.css /app.js /config.js /assets/*
 
