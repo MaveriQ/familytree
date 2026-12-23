@@ -41,6 +41,7 @@ export async function mergePerson(db: Kysely<Database>, member: Member, survivor
     const next = proposal(before, survivor, source);
     await saveStored(tx, before, next);
     await tx.updateTable('tree_info').set({ start_person: survivor }).where('id', '=', 1).where('start_person', '=', source).execute();
+    await tx.updateTable('members').set({ home_person: survivor }).where('home_person', '=', source).execute();
   }, { basedOn: version });
 }
 

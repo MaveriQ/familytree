@@ -2,7 +2,11 @@ import { beforeEach, expect, test } from 'vitest';
 import { acceptInvitation, inviteMember, resendInvitation } from '@/server/dal/members';
 import type { InviteSender } from '@/server/auth/invite-sender';
 import { withAction } from '@/server/dal/action';
-import { memberRow, owner, seeded } from './helpers';
+import { memberRow, editor, owner, seeded, viewer } from './helpers';
+import { setHomePerson } from '@/server/dal/home';
+import { mergePerson } from '@/server/dal/merge';
+import { latestActionId } from '@/server/dal/action';
+import { readTreeFor } from '@/server/dal/tree';
 
 const fake = () => { const s = { sent: [] as string[],
   async send(email: string) { s.sent.push(email); return `test-inv-${s.sent.length}`; },
@@ -34,4 +38,34 @@ test('send again and join keep the link', async () => {
   await resendInvitation(d, owner, id, s, NOW);
   await acceptInvitation(d, 'user_sam', [sam.email], { id, revision: (await memberRow(d, id)).revision! }, NOW);
   expect(await memberRow(d, id)).toMatchObject({ status: 'active', home_person: 'I1' });
+});
+
+const actions = async () => Number((await d.selectFrom('actions').select(({ fn }) => fn.countAll().as('n')).executeTakeFirstOrThrow()).n);
+
+test('a member sets and clears their own Home Person, with no history entry', async () => {
+  const before = await actions(), was = await memberRow(d, 'local-editor');
+  expect(await readTreeFor(d, editor)).toMatchObject({ homePerson: null, homeNeverSet: true });
+  await setHomePerson(d, editor, 'I1');
+  expect(await readTreeFor(d, editor)).toMatchObject({ homePerson: 'I1', homeNeverSet: false });
+  expect((await memberRow(d, 'local-viewer')).home_person).toBeNull();
+  await setHomePerson(d, editor, null);
+  expect(await readTreeFor(d, editor)).toMatchObject({ homePerson: null, homeNeverSet: false });
+  expect((await memberRow(d, 'local-editor')).revision).toBe(was.revision);
+  expect(await actions()).toBe(before);
+});
+test('an unknown person is refused; a removed one reads as none and comes back with the person', async () => {
+  await expect(setHomePerson(d, viewer, 'I999')).rejects.toThrow('That person is no longer in the tree.');
+  await setHomePerson(d, viewer, 'I1');
+  const mark = (deleted_at: Date | null) => withAction(d, owner, { kind: 'remove', summary: 'gone' }, async (tx) => {
+    await tx.updateTable('people').set({ deleted_at }).where('id', '=', 'I1').execute();
+  });
+  await mark(NOW);
+  expect((await readTreeFor(d, viewer))!.homePerson).toBeNull();
+  await mark(null);
+  expect((await readTreeFor(d, viewer))!.homePerson).toBe('I1');
+});
+test('merging two people moves a Home Person to the survivor', async () => {
+  const id = await inviteMember(d, owner, { ...sam, person: 'I4' }, s, NOW);
+  await mergePerson(d, { ...owner, revision: 0 }, 'I3', 'I4', await latestActionId(d));
+  expect((await memberRow(d, id)).home_person).toBe('I3');
 });

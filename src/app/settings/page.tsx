@@ -10,8 +10,8 @@ export default async function SettingsPage() {
       {async () => {
         const page = await treePage();
         if (page.kind !== 'ok') return <p>Tree preferences are available when you have a family tree to view.</p>;
-        const { storeKey, data } = page.view;
-        return <SettingsForm storeKey={storeKey} people={Object.fromEntries(data.people.map(({ id, name }) => [id, name]))} />;
+        const { storeKey, data, homePerson, homeNeverSet } = page.view;
+        return <SettingsForm storeKey={storeKey} homePerson={homePerson} homeNeverSet={homeNeverSet} people={Object.fromEntries(data.people.map(({ id, name }) => [id, name]))} />;
       }}
     </Shell>
   );

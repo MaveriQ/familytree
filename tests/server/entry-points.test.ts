@@ -47,6 +47,7 @@ export const ENTRY_POINTS: Record<string, Record<string, Call>> = {
     setRole: async () => (await import('@/app/members/actions')).setRole('local-editor', 'viewer'),
     remove: async () => (await import('@/app/members/actions')).remove('local-editor'),
   },
+  'settings/actions.ts': { saveHomePerson: async () => (await import('@/app/settings/actions')).saveHomePerson('I1') },
   'living/actions.ts': { markSelectedDeceased: async () => (await import('@/app/living/actions')).markSelectedDeceased(['I1'], 0) },
 };
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = path.join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });

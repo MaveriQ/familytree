@@ -23,7 +23,8 @@ import PanelResizeHandle, { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH, MIN_TREE_WIDTH
 import TreeCanvas from './TreeCanvas';
 import ActionTabs, { type ActionTab } from './ActionTabs';
 
-import { defaultViewKey, selfKey, store, useStored } from './tree-preferences';
+import { defaultViewKey, store, useStored } from './tree-preferences';
+import { useBrowserHomePerson } from './useBrowserHomePerson';
 
 type Mode = 'around' | 'whole';
 
@@ -64,19 +65,20 @@ function Explanation({ tree, familyId }: { tree: Tree; familyId: string }) {
   );
 }
 
-export default function TreeApp({ data, start, checks: problems, storeKey, can, notice, account, requestedPerson, version }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode; requestedPerson?: string; version: number }) {
+export default function TreeApp({ data, start, checks: problems, storeKey, can, notice, account, requestedPerson, version, homePerson, homeNeverSet }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode; requestedPerson?: string; version: number; homePerson: string | null; homeNeverSet: boolean }) {
   const router = useRouter();
   const [editorMessage, setEditorMessage] = useState('');
   const baseTree = useMemo(() => fromData(data), [data]);
-  const meKey = selfKey(storeKey);
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
-  const savedMe = useStored(meKey);
+  useBrowserHomePerson(storeKey, homeNeverSet, (id) => baseTree.people.has(id));
   const panelWidthKey = `familytree.panel-width.${storeKey}`;
   const savedPanelWidth = Number(useStored(panelWidthKey));
   const [dragPanelWidth, setDragPanelWidth] = useState<number | null>(null);
   const preferredPanelWidth = dragPanelWidth ?? (Number.isFinite(savedPanelWidth) && savedPanelWidth >= MIN_PANEL_WIDTH
     ? savedPanelWidth : DEFAULT_PANEL_WIDTH);
-  const me = savedMe && baseTree.people.has(savedMe) ? savedMe : null; // ignored if they aren't in this file
+  const me = homePerson && baseTree.people.has(homePerson) ? homePerson : null;
+  // With none of their own, the home icon still goes to the tree's starting person; "your ..." wording does not use it.
+  const homeTarget = me ?? (baseTree.people.has(start) ? start : null);
   const tree = baseTree;
   const [picked, setPicked] = useState<string | null>(null);
   const selected = picked && baseTree.people.has(picked) ? picked : requestedPerson && baseTree.people.has(requestedPerson) ? requestedPerson : me ?? start;
@@ -214,7 +216,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
               tree={tree}
               layout={around}
               selected={selected}
-              homePerson={me}
+              homePerson={homeTarget}
               onSelect={select}
               onOpenFold={openFold}
               onOpenCouple={openCouple} onMenu={openMenu} onCloseMenu={() => closeMenu()}
@@ -222,7 +224,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
             />
           )}
           {mounted && mode === 'whole' && wholeReady && (
-            <TreeCanvas key="whole" tree={tree} layout={wholeReady} selected={selected} homePerson={me} onSelect={select} onOpenFold={openFold} onOpenCouple={openCouple} onMenu={openMenu} onCloseMenu={() => closeMenu()} viewKey="whole" />
+            <TreeCanvas key="whole" tree={tree} layout={wholeReady} selected={selected} homePerson={homeTarget} onSelect={select} onOpenFold={openFold} onOpenCouple={openCouple} onMenu={openMenu} onCloseMenu={() => closeMenu()} viewKey="whole" />
           )}
           {mode === 'whole' && !wholeReady && (
             <div className="loading">{wholeFailed ? "The whole tree couldn't be drawn. Try Around a person instead." : 'Laying out the whole tree…'}</div>

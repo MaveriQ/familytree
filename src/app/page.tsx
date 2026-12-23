@@ -35,5 +35,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
   const m = /^(\d+),(\d+)$/.exec(imported ?? '');
   const notice = !imported ? null : !m ? 'Imported.' : m[1] === '0' && m[2] === '0' ? 'Nothing in that file changed the tree.'
     : `Imported ${m[1]} new ${m[1] === '1' ? 'person' : 'people'} and ${m[2]} ${m[2] === '1' ? 'detail' : 'details'}.`;
-  return <TreeApp key={person ?? ""} requestedPerson={person} version={view.version} data={view.data} start={view.start} checks={view.checks} storeKey={view.storeKey} can={view.can} notice={notice} account={<AccountButton />} />;
+  return <TreeApp key={person ?? ""} requestedPerson={person} version={view.version} data={view.data} start={view.start} checks={view.checks} storeKey={view.storeKey} homePerson={view.homePerson} homeNeverSet={view.homeNeverSet} can={view.can} notice={notice} account={<AccountButton />} />;
 }

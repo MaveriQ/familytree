@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './sign-in';
+import { resetE2eDatabase } from './reset';
 import { chooseSelf } from './settings-helpers';
 
-test.beforeEach(({ context }) => signIn(context, 'owner'));
+// A Home Person is saved to the account, so each test starts from a fresh database.
+test.beforeEach(async ({ context }) => { await resetE2eDatabase(); await signIn(context, 'owner'); });
 
 const box = (p: Page, name: string) => p.getByTestId('tree').getByRole('button', { name, exact: true });
 test('opens on a person and moves', async ({ page }) => {

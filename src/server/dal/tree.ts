@@ -129,14 +129,15 @@ export async function saveStored(tx: Tx, before: StoredTree, after: StoredTree):
   }
 }
 
-export interface TreeView { data: TreeData; start: string; checks: Check[]; storeKey: string; version: number; can: Action[] }
+export interface TreeView { data: TreeData; start: string; checks: Check[]; storeKey: string; version: number; can: Action[]; homePerson: string | null; homeNeverSet: boolean }
 
 /** What this member may see of the tree, or null when there is no tree yet. */
 export async function readTreeFor(d: Kysely<Database>, member: Member): Promise<TreeView | null> {
-  const { stored, info, version } = await readSnapshot(d, async (tx) => ({
+  const { stored, info, version, home } = await readSnapshot(d, async (tx) => ({
     stored: await loadStored(tx),
     info: await tx.selectFrom('tree_info').select(['store_key', 'start_person']).where('id', '=', 1).executeTakeFirstOrThrow(),
     version: await latestActionId(tx),
+    home: (await tx.selectFrom('members').select('home_person').where('id', '=', member.id).executeTakeFirstOrThrow()).home_person ?? null,
   }));
   const tree = storedToTree(stored);
   const a = accessFor(member, tree);
@@ -146,7 +147,8 @@ export async function readTreeFor(d: Kysely<Database>, member: Member): Promise<
   const ids = new Set(data.people.map((p) => p.id));
   const want = [info.start_person, process.env.FAMILY_START].find((x): x is string => !!x && ids.has(x));
   return {
-    data, start: want ?? data.people[0].id, checks: checksFor(a, tree),
+    data, start: want ?? data.people[0].id,
+    homePerson: home && ids.has(home) ? home : null, homeNeverSet: home === null, checks: checksFor(a, tree),
     // The browser's "This is me" is kept per member; the key reveals no member id.
     storeKey: createHash('sha256').update(`${info.store_key}:${member.id}`).digest('hex').slice(0, 24),
     version, can: ALL_ACTIONS.filter((x) => a.can(x)),

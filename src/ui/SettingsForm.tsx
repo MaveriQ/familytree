@@ -1,18 +1,31 @@
 'use client';
 
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { saveHomePerson } from '@/app/settings/actions';
 import PersonSearch from './editor/PersonSearch';
 import { defaultViewKey, selfKey, store, useStored } from './tree-preferences';
+import { useBrowserHomePerson } from './useBrowserHomePerson';
 
-export default function SettingsForm({ storeKey, people }: { storeKey: string; people: Record<string, string> }) {
-  const personKey = selfKey(storeKey);
+export default function SettingsForm({ storeKey, people, homePerson, homeNeverSet }: { storeKey: string; people: Record<string, string>; homePerson: string | null; homeNeverSet: boolean }) {
+  const router = useRouter();
+  const [error, setError] = useState('');
   const viewKey = defaultViewKey(storeKey);
-  const savedPerson = useStored(personKey);
+  useBrowserHomePerson(storeKey, homeNeverSet, (id) => Object.hasOwn(people, id));
   const defaultView = useStored(viewKey);
-  const person = savedPerson && Object.hasOwn(people, savedPerson) ? people[savedPerson] : null;
+  const person = homePerson && Object.hasOwn(people, homePerson) ? people[homePerson] : null;
+
+  async function save(id: string | null) {
+    setError('');
+    try {
+      const r = await saveHomePerson(id);
+      if ('error' in r) setError(r.error); else router.refresh();
+    } catch { setError('That did not work. Check your connection and try again.'); }
+  }
 
   return (
     <>
-      <p>Your choices are saved for this tree in this browser.</p>
+      <p>Your Home Person is saved to your account. The default view is saved in this browser.</p>
       <p>
         <label>
           Default tree view{' '}
@@ -22,12 +35,13 @@ export default function SettingsForm({ storeKey, people }: { storeKey: string; p
           </select>
         </label>
       </p>
-      <section aria-labelledby="home-person">
+      <section aria-labelledby="home-person" data-testid="home-person-key" data-key={selfKey(storeKey)}>
         <h3 id="home-person">Home Person</h3>
         <p>Choose your record to start the tree there and see how other people are related to you.</p>
         <p role="status" dir="auto">{person ? `Selected person: ${person}` : 'No person selected'}</p>
-        <PersonSearch onSelect={(id) => { if (Object.hasOwn(people, id)) store(personKey, id); }} />
-        {savedPerson && <button type="button" onClick={() => store(personKey, null)}>Clear selection</button>}
+        <PersonSearch onSelect={(id) => { if (Object.hasOwn(people, id)) void save(id); }} />
+        {person && <button type="button" onClick={() => void save(null)}>Clear selection</button>}
+        {error && <p role="alert">{error}</p>}
       </section>
     </>
   );

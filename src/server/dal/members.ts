@@ -27,7 +27,7 @@ export { roleWord };
 type Q = Kysely<Database> | Tx;
 
 /** The person an invitation names must be in the tree now. */
-async function assertInTree(q: Q, person: string | undefined): Promise<void> {
+export async function assertInTree(q: Q, person: string | undefined): Promise<void> {
   if (person === undefined) return;
   const row = await q.selectFrom('people').select('id').where('id', '=', person).where('deleted_at', 'is', null).executeTakeFirst();
   if (!row) throw new AccessError('That person is no longer in the tree. Pick them again.');
