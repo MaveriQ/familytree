@@ -12,7 +12,7 @@ export const INVITE_DAYS = 14;
 const DAY = 86_400_000;
 const GONE = 'That invitation is no longer waiting to be accepted.';
 
-export interface Invite { name: string; email: string; role: Role }
+export interface Invite { name: string; email: string; role: Role; person?: string }
 export interface MemberRow {
   id: string; name: string; email: string | null; role: Role; status: MemberStatus | 'expired';
   expiresAt: Date | null; joinedAt: Date | null; revision: number; isYou: boolean; canSignIn: boolean;
@@ -25,6 +25,13 @@ export function normaliseEmail(raw: string): string | null {
 export { roleWord };
 
 type Q = Kysely<Database> | Tx;
+
+/** The person an invitation names must be in the tree now. */
+async function assertInTree(q: Q, person: string | undefined): Promise<void> {
+  if (person === undefined) return;
+  const row = await q.selectFrom('people').select('id').where('id', '=', person).where('deleted_at', 'is', null).executeTakeFirst();
+  if (!row) throw new AccessError('That person is no longer in the tree. Pick them again.');
+}
 
 /** An address may belong to one open invitation or membership at a time. */
 async function assertEmailFree(q: Q, email: string): Promise<void> {
@@ -91,15 +98,16 @@ export async function inviteMember(d: Kysely<Database>, member: Member, invite: 
   const { name, email } = checked(invite);
   await retryRevocations(d, sender);
   await assertEmailFree(d, email);
+  await assertInTree(d, invite.person);
   const invitationId = await sender.send(email, INVITE_DAYS);
   const id = `m_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
   try {
     await withAction(d, member, { kind: 'access', summary: `Invited ${name} (${email}) as ${roleWord(invite.role)}` }, async (tx) => {
       await tx.insertInto('members').values({
         id, name, email, role: invite.role, status: 'invited', clerk_invitation_id: invitationId,
-        invited_by: member.id, invited_at: now, expires_at: new Date(now.getTime() + INVITE_DAYS * DAY),
+        home_person: invite.person ?? null, invited_by: member.id, invited_at: now, expires_at: new Date(now.getTime() + INVITE_DAYS * DAY),
       }).execute();
-    }, { check: (tx) => assertEmailFree(tx, email) });
+    }, { check: async (tx) => { await assertEmailFree(tx, email); await assertInTree(tx, invite.person); } });
   } catch (e) {
     await revokeOrRemember(d, sender, invitationId);   // the email went out but nothing was saved
     throw e;

@@ -20,10 +20,10 @@ async function run(work: Parameters<typeof asMember<string>>[0]): Promise<Done> 
   }
 }
 
-export async function invite(name: string, email: string, role: string): Promise<Done> {
+export async function invite(name: string, email: string, role: string, person?: string): Promise<Done> {
   if (!isRole(role)) return { error: 'Choose a role.' };
   return run(async (d, m) => {
-    await inviteMember(d, m, { name, email, role }, await inviteSender());
+    await inviteMember(d, m, { name, email, role, person: typeof person === 'string' ? person : undefined }, await inviteSender());
     return `Invitation sent to ${normaliseEmail(email)}.`;
   });
 }

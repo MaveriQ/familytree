@@ -13,6 +13,7 @@ export interface Database {
     email: Opt<string | null>; status: Opt<MemberStatus>; clerk_user_id: Opt<string | null>; clerk_invitation_id: Opt<string | null>;
     invited_by: Opt<string | null>; invited_at: Opt<Date | null>; expires_at: Opt<Date | null>; joined_at: Opt<Date | null>;
     removed_at: Opt<Date | null>; revision: Opt<number>; previous_clerk_user_id: Opt<string | null>;
+    home_person: Opt<string | null>;
   };
   pending_revocations: { clerk_invitation_id: string; failed_at: Generated<Date> };
   tree_info: {
