@@ -7,7 +7,7 @@ loadEnvFile(); // DATABASE_URL for the database tests
 export default defineConfig({
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   test: {
-    exclude: ['tests/e2e/**', 'node_modules/**', '.next/**', '.next-e2e/**'],
+    exclude: ['tests/e2e/**', 'node_modules/**', '.next/**', '.next-e2e/**', 'shajra-landing/**'],
     globalSetup: ['tests/db/global-setup.ts'],
     fileParallelism: true,
     testTimeout: 20000,
