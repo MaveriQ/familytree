@@ -44,7 +44,7 @@ describe('export', () => {
     as(role);
     expect((await exportGET(new Request(url('/api/export?version=7.0&living=include')))).status).toBe(status);
   });
-  test.each(['owner', 'editor'])('%s may export without living people, and gets no living details', async (role) => {
+  test.each(['owner'])('%s may export without living people, and gets no living details', async (role) => {
     as(role);
     for (const v of ['5.5.1', '7.0']) {
       const res = await exportGET(new Request(url(`/api/export?version=${v}&living=leave-out`)));
@@ -52,6 +52,10 @@ describe('export', () => {
       const text = await res.text();
       for (const secret of LIVING_SECRETS) expect(text).not.toContain(secret);
     }
+  });
+  test('an editor cannot export at all', async () => {
+    as('editor');
+    for (const living of ['include', 'leave-out']) expect((await exportGET(new Request(url(`/api/export?version=7.0&living=${living}`)))).status).toBe(403);
   });
   test('a viewer asking for the full export by changing the address is refused', async () => {
     as('viewer');

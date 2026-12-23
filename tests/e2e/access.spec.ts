@@ -50,10 +50,12 @@ test('a viewer guessing addresses gets nothing private', async ({ page, context 
   expect((await page.goto('/members'))?.status()).toBe(404);
   await expect(page.getByRole('link', { name: 'Members' })).toHaveCount(0);
 });
-test('an editor can export but cannot see Import or Members', async ({ page, context }) => {
+test('an editor cannot see Import, Export or Members', async ({ page, context }) => {
   await signIn(context, 'editor');
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Export' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'History' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Export' })).toHaveCount(0);
+  expect((await page.request.get('/api/export?version=7.0&living=leave-out')).status()).toBe(403);
   await expect(page.getByRole('link', { name: 'Import' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Members' })).toHaveCount(0);
   expect((await page.goto('/members'))?.status()).toBe(404);

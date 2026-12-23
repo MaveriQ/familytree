@@ -4,6 +4,7 @@ import type { Member } from '../access';
 import { accessFor } from '../access';
 import { assertCan } from './tree';
 import { LEGACY_ADD_SUMMARY, legacyAddSummaries } from './legacy-add-history';
+import { EDIT_SUMMARY, editSummaries } from './history-edit-names';
 
 export interface HistoryEntry { actionId: number; at: Date; memberName: string; kind: string; summary: string; informationSource: string | null; changes: number; reversedBy: number | null }
 
@@ -14,9 +15,13 @@ const entries = (d: Kysely<Database>) => d.selectFrom('actions').innerJoin('memb
   sql<number>`(select count(*) from changes c where c.action_id = actions.id)`.as('changes'),
 ]);
 
-async function describeLegacyAdds(d: Kysely<Database>, rows: HistoryEntry[]): Promise<HistoryEntry[]> {
-  const ids = rows.filter((row) => row.kind === 'add' && row.summary === LEGACY_ADD_SUMMARY).map(({ actionId }) => actionId);
-  const summaries = await legacyAddSummaries(d, ids);
+/** Fills in who or what an entry was about, where the stored wording doesn't say. */
+async function describe(d: Kysely<Database>, rows: HistoryEntry[]): Promise<HistoryEntry[]> {
+  const ids = (kind: string, summary: string) => rows.filter((row) => row.kind === kind && row.summary === summary).map(({ actionId }) => actionId);
+  const summaries = new Map([
+    ...await legacyAddSummaries(d, ids('add', LEGACY_ADD_SUMMARY)),
+    ...await editSummaries(d, ids('edit', EDIT_SUMMARY)),
+  ]);
   return rows.map((row) => {
     const summary = summaries.get(String(row.actionId));
     return summary ? { ...row, summary } : row;
@@ -30,7 +35,7 @@ export async function listHistory(d: Kysely<Database>, member: Member, limit = 1
   assertCan(member, 'history');
   const q = entries(d);
   const rows = await (canSeeAccess(member) ? q : q.where('actions.kind', '<>', 'access')).orderBy('actions.id', 'desc').limit(limit).execute();
-  return describeLegacyAdds(d, rows);
+  return describe(d, rows);
 }
 
 /** Actions that changed this person, or their links to families, newest first. */
@@ -40,5 +45,5 @@ export async function personHistory(d: Kysely<Database>, member: Member, personI
     (c.table_name = 'people' and c.row_key->>'id' = ${personId}) or
     (c.table_name in ('family_partners','family_children') and c.row_key->>'person_id' = ${personId})))`)
     .orderBy('actions.id', 'desc').execute();
-  return describeLegacyAdds(d, rows);
+  return describe(d, rows);
 }

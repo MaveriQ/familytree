@@ -9,7 +9,7 @@ import InviteeName from './InviteeName';
 
 const ROLES: { value: Role; label: string; help: string }[] = [
   { value: 'owner', label: 'Owner', help: 'Can do everything, including inviting and removing people.' },
-  { value: 'editor', label: 'Editor', help: "Can see and change everything, including living relatives' details, photos and history." },
+  { value: 'editor', label: 'Editor', help: "Can see and change the whole tree, including living relatives' details, photos and history. Can't import or export files." },
   { value: 'viewer', label: 'View-only', help: 'Sees deceased relatives in full. For living relatives, sees only their names and how people are related.' },
 ];
 const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
