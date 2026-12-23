@@ -1,0 +1,33 @@
+shajra.site {
+	import common
+	request_body {
+		max_size 56MiB
+	}
+
+	# Clerk sets __client_uat to the sign-in time, or 0 when signed out. It only picks
+	# the page to show: the app still decides what anyone may see.
+	@signedout {
+		method GET HEAD
+		path /
+		not header_regexp Cookie `(^|;\s*)__client_uat(_[A-Za-z0-9_-]+)?=[1-9]`
+		not vars_regexp {query} __clerk_
+	}
+	@landing path /styles.css /app.js /config.js /assets/*
+
+	handle @signedout {
+		root * /etc/caddy/sites/shajra-landing
+		header Cache-Control "private, no-store"
+		rewrite * /index.html
+		file_server
+	}
+	handle @landing {
+		root * /etc/caddy/sites/shajra-landing
+		header Cache-Control "no-cache"
+		file_server
+	}
+	handle {
+		@private not path /_next/static/*
+		header @private >Cache-Control "private, no-store"
+		reverse_proxy familytree:3000
+	}
+}

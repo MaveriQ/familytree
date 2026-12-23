@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Copy the landing page to the shared proxy on the server. Usage: deploy/publish-landing [ssh-host]
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+node shajra-landing/tests/smoke.test.cjs
+rsync -a --chmod=D755,F644 --delete --delete-excluded \
+  --include=/index.html --include=/styles.css --include=/app.js --include=/config.js --include='/assets/***' \
+  --exclude='*' shajra-landing/ "${1:-plus_aws}:proxy/sites/shajra-landing/"

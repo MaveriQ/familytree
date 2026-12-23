@@ -13,6 +13,14 @@ Point DNS at the approved host and check IPv4 and any published IPv6 addresses. 
 
 Use the same Compose overlay for subsequent deployments and commands that manage ingress. Plain `deploy/production` can run database commands against the same project. Set `POSTGRES_PASSWORD` to a generated hex password and `DATABASE_URL` to `postgresql://familytree:<same-password>@db:5432/familytree`. PostgreSQL applies its bootstrap password only to a fresh volume. Rehearsal and restore drill environments require separate Compose projects, volumes, credentials, and ingress.
 
+## Shared proxy and landing page
+
+On `plus_aws`, shajra.site is served by the shared Caddy in `~/proxy`, not by `compose.caddy.yaml`. [shared-proxy/familytree.caddy](shared-proxy/familytree.caddy) is the copy of its site file, `~/proxy/sites/familytree.caddy`. Signed-out visitors to `/` get `shajra-landing/`. Everything else goes to the app.
+
+- **Publish page changes:** run `deploy/publish-landing`. No reload is needed.
+- **Change routing:** run `bash deploy/shared-proxy/test-routing.sh`, back up the live site file, copy the new one over it, then in `~/proxy` run `docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile`, and the same with `reload`. Do not restart Caddy: it serves other sites.
+- **Roll back:** copy the backup over the site file, validate and reload.
+
 ## Build and rehearse
 
 1. Set `RELEASE_COMMIT` to the full Git commit and run `deploy/build-release`. The Docker context comes from that commit. The build receives the Clerk publishable key. Supply the secret at runtime through `.env`. Preserve the exact image privately for recovery alongside the Git revision. A rebuild also needs the original Clerk publishable key.
