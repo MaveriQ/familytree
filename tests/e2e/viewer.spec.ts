@@ -119,14 +119,15 @@ test('a new selection on the phone starts the panel at the top', async ({ page }
   await expect(page.getByRole('heading', { name: 'Rana Aziz' })).toBeVisible();
   expect(await page.getByTestId('panel').evaluate(el => el.scrollTop)).toBe(0);
 });
-test('a way back to a readable size after Fit', async ({ page }) => {
+test('Home Person is a way back to a readable size after Fit', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await chooseSelf(page, 'Adam Aziz');
   await page.getByRole('button', { name: 'Whole tree' }).click();
   await expect(page.getByTestId('tree').locator('[data-person]')).toHaveCount(17);
   await page.getByRole('button', { name: 'Fit' }).click();
   const small = (await page.locator('[data-person].selected').boundingBox())!.width;
-  await page.getByRole('button', { name: 'Selected person' }).click();
+  await page.getByRole('button', { name: 'Home Person' }).click();
   await expect.poll(async () => (await page.locator('[data-person].selected').boundingBox())!.width).toBeGreaterThan(small * 1.2);
   await expect.poll(() => selectedInView(page)).toBe(true);
 });
@@ -166,7 +167,7 @@ test('a small landscape phone keeps a usable canvas with the panel open', async 
   await settled(page);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(375);
 });
-test('open the explanation, rotate, rotate back, Fit then Selected person', async ({ page }) => {
+test('open the explanation, rotate, rotate back, then Fit', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: 'married · first cousins' }).click();
@@ -174,10 +175,37 @@ test('open the explanation, rotate, rotate back, Fit then Selected person', asyn
   await page.setViewportSize({ width: 667, height: 375 }); await settled(page);
   await page.setViewportSize({ width: 390, height: 844 }); await settled(page);
   await page.getByRole('button', { name: 'Fit' }).click();
-  await page.getByRole('button', { name: 'Selected person' }).click(); await settled(page);
+  await settled(page);
   const panel = page.getByTestId('panel');
   await panel.evaluate(el => { el.scrollTop = 200; });
   expect(await panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+});
+
+test('the zoom bar shows the zoom level and has a Home Person icon', async ({ page }) => {
+  await page.goto('/');
+  const bar = page.getByRole('group', { name: 'Tree zoom' });
+  const level = bar.getByTestId('zoom-level');
+  const percent = async () => `${Math.round(await canvasZoom(page) * 100)}%`;
+  await expect.poll(async () => await level.textContent() === await percent()).toBe(true);
+  const before = await level.textContent();
+  await bar.getByRole('button', { name: 'Zoom out' }).click();
+  await expect(level).not.toHaveText(before!);
+  await expect.poll(async () => await level.textContent() === await percent()).toBe(true);
+  await expect(bar.getByRole('button', { name: 'Fit' })).toHaveText('');
+  await expect(bar.getByRole('button', { name: 'Home Person' })).toHaveText('');
+  await expect(page.getByRole('button', { name: 'Selected person' })).toHaveCount(0);
+
+  // Top right of the canvas, never on top of the tree totals, however narrow it gets.
+  const totals = page.getByRole('group', { name: 'Tree totals' });
+  for (const size of [{ width: 1400, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await expect.poll(async () => {
+      const canvas = (await page.getByTestId('tree').boundingBox())!;
+      const tools = (await page.locator('.canvas-tools').boundingBox())!;
+      const counts = (await totals.boundingBox())!;
+      return canvas.x + canvas.width - (tools.x + tools.width) <= 12 && tools.y - canvas.y <= 60 && !overlaps(tools, counts);
+    }).toBe(true);
+  }
 });
 
 test('the right panel resizes by drag and keyboard and remembers its width', async ({ page }) => {

@@ -2,7 +2,7 @@
 
 import '@xyflow/react/dist/style.css';
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { ReactFlow, ReactFlowProvider, ViewportPortal, useReactFlow, useViewportStore, type Node, type NodeProps } from '@xyflow/react';
+import { ReactFlow, ReactFlowProvider, ViewportPortal, useReactFlow, useViewport, useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import type { Sex, Tree } from '@/domain/types';
 import { relationshipAt, type MenuTarget } from '@/edit/hit-test';
 import { BOX, type Layout } from '@/layout/types';
@@ -71,6 +71,14 @@ function LabelNode({ data }: NodeProps) {
 }
 const nodeTypes = { person: PersonNode, fold: FoldNode, pill: PillNode, label: LabelNode };
 
+function Icon({ d }: { d: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
 function Viewport({ layout, selected, viewKey, homePerson, onSelect }: {
   layout: Layout;
   selected: string;
@@ -79,6 +87,7 @@ function Viewport({ layout, selected, viewKey, homePerson, onSelect }: {
   onSelect: (id: string) => void;
 }) {
   const { setViewport, getViewport, zoomIn, zoomOut } = useReactFlow();
+  const { zoom: currentZoom } = useViewport();
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
   const ready = width > 0 && height > 0;
@@ -123,16 +132,16 @@ function Viewport({ layout, selected, viewKey, homePerson, onSelect }: {
       const ob = { l: t.left - h.left - clearance, r: t.right - h.left + clearance, t: t.top - h.top - clearance, b: t.bottom - h.top + clearance };
       const l2 = left + dx, r2 = right + dx, t2 = top + dy, b2 = bottom + dy;
       if (l2 < ob.r && ob.l < r2 && t2 < ob.b && ob.t < b2) {
-        const up = b2 - ob.t;                         // move up until the box clears the buttons
-        if (t2 - up >= margin) dy -= up;
-        else dx += ob.r - l2;                         // no room above: move right of them
+        const down = ob.b - t2;                       // move down until the box clears the buttons
+        if (b2 + down <= height - margin) dy += down;
+        else dx -= r2 - ob.l;                         // no room below: move left of them
       }
     }
     if (dx || dy) void setViewport({ zoom: v.zoom, x: v.x + dx, y: v.y + dy }, { duration: 150 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, width, height]);
 
-  const centreOnPerson = (person = me) => {
+  const centreOnPerson = (person: typeof me) => {
     const zoom = Math.max(getViewport().zoom, 0.9);
     const tools = toolsRef.current;
     const host = tools?.parentElement;
@@ -140,9 +149,9 @@ function Viewport({ layout, selected, viewKey, homePerson, onSelect }: {
     if (tools && host) {
       const toolbar = tools.getBoundingClientRect();
       const canvas = host.getBoundingClientRect();
-      if (width / 2 - BOX.w * zoom / 2 < toolbar.right - canvas.left + 8) {
+      if (width / 2 + BOX.w * zoom / 2 > toolbar.left - canvas.left - 8) {
         const halfHeight = BOX.h * zoom / 2;
-        centerY = Math.max(halfHeight, Math.min(centerY, toolbar.top - canvas.top - 9 - halfHeight));
+        centerY = Math.min(height - halfHeight, Math.max(centerY, toolbar.bottom - canvas.top + 9 + halfHeight));
       }
     }
     void setViewport({ zoom, x: width / 2 - zoom * person.x, y: centerY - zoom * person.y }, { duration: 150 });
@@ -150,16 +159,18 @@ function Viewport({ layout, selected, viewKey, homePerson, onSelect }: {
 
   return (
     <div className="canvas-tools nopan" ref={toolsRef}>
-      <button type="button" onClick={() => void zoomIn()}>Zoom in</button>
-      <button type="button" onClick={() => void zoomOut()}>Zoom out</button>
-      <button type="button" onClick={fitAll}>Fit</button>
-      <button type="button" onClick={() => centreOnPerson()}>Selected person</button>
-      <button type="button" disabled={!homePerson} onClick={() => {
-        if (!homePerson) return;
-        onSelect(homePerson);
-        const homeBox = layout.boxes.find((box) => box.personId === homePerson);
-        if (homeBox) centreOnPerson(homeBox);
-      }}>Home Person</button>
+      <div className="zoom-bar" role="group" aria-label="Tree zoom">
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => void zoomOut()}><Icon d="M5 12h14" /></button>
+        <span data-testid="zoom-level">{Math.round(currentZoom * 100)}%</span>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => void zoomIn()}><Icon d="M5 12h14M12 5v14" /></button>
+        <button type="button" className="divided" aria-label="Fit" title="Fit" onClick={fitAll}><Icon d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></button>
+        <button type="button" className="divided" aria-label="Home Person" title="Home Person" disabled={!homePerson} onClick={() => {
+          if (!homePerson) return;
+          onSelect(homePerson);
+          const homeBox = layout.boxes.find((box) => box.personId === homePerson);
+          if (homeBox) centreOnPerson(homeBox);
+        }}><Icon d="M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5" /></button>
+      </div>
     </div>
   );
 }

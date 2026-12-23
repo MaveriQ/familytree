@@ -20,7 +20,7 @@ button { font: inherit; color: inherit; }
 .problems li { margin-bottom: 6px; }
 
 .main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.canvas { flex: 1; min-height: min(180px, 45dvh); min-width: 0; position: relative; }
+.canvas { container-type: inline-size; flex: 1; min-height: min(180px, 45dvh); min-width: 0; position: relative; }
 .panel { background: #fff; border-top: 1px solid #d4ddd5; padding: 0 16px; overflow-y: auto; flex-shrink: 0; container-type: inline-size; overflow-wrap: anywhere; scroll-padding-top: 88px; }
 .panel-resize-handle { display: none; }
 .panel.open { max-height: min(68dvh, calc(100dvh - var(--bar-h, 56px) - min(180px, 45dvh))); }
@@ -79,8 +79,16 @@ button { font: inherit; color: inherit; }
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
-.canvas-tools { position: absolute; left: 10px; bottom: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px); }
-.canvas-tools button { border: 1px solid #9bae9f; background: #fff; border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+.canvas-tools { position: absolute; inset-block-start: 10px; inset-inline-end: 10px; z-index: 5; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: calc(100% - 20px); }
+/* A narrow canvas has no room beside the tree totals: go underneath them. */
+@container (max-width: 560px) { .canvas-tools { inset-block-start: 48px; } }
+.zoom-bar { display: flex; align-items: center; background: #fff; border: 1px solid #e0dcd5; border-radius: 10px; box-shadow: 0 2px 8px #1f2a2414; overflow: hidden; }
+.zoom-bar button { display: grid; place-items: center; width: 38px; height: 34px; border: 0; background: transparent; color: #2a2f45; cursor: pointer; }
+.zoom-bar button:hover:not(:disabled) { background: #eef5ef; }
+.zoom-bar button:focus-visible { outline: 2px solid #1f6b4a; outline-offset: -2px; }
+.zoom-bar button:disabled { color: #b6b1aa; cursor: not-allowed; }
+.zoom-bar button.divided { border-left: 1px solid #e0dcd5; }
+.zoom-bar span { min-width: 44px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; color: #2a2f45; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; color: #5d7167; }
 
 /* tree pieces */
