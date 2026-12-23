@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react';
 import { cancelInvite, invite, remove, sendAgain, setRole } from '@/app/members/actions';
 import type { Role } from '@/server/access';
 import type { MemberRow } from '@/server/dal/members';
+import InviteeName from './InviteeName';
 
 const ROLES: { value: Role; label: string; help: string }[] = [
   { value: 'owner', label: 'Owner', help: 'Can do everything, including inviting and removing people.' },
@@ -22,6 +23,7 @@ export default function MembersPanel({ rows }: { rows: MemberRow[] }) {
   const [result, setResult] = useState<{ message?: string; error?: string } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [person, setPerson] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [role, setNewRole] = useState<Role>('viewer');
   const onlyOwner = rows.filter((r) => r.role === 'owner' && r.canSignIn).length <= 1;
@@ -36,9 +38,9 @@ export default function MembersPanel({ rows }: { rows: MemberRow[] }) {
   return (
     <div className="members">
       <p role="status">{result?.message}{result?.error && <span role="alert">{result.error}</span>}</p>
-      <form onSubmit={(e) => { e.preventDefault(); act(() => invite(name, email, role), () => { setName(''); setEmail(''); }); }}>
+      <form onSubmit={(e) => { e.preventDefault(); act(() => invite(name, email, role, person ?? undefined), () => { setName(''); setPerson(null); setEmail(''); }); }}>
         <h3>Invite someone</h3>
-        <p><label>Name <input value={name} onChange={(e) => setName(e.target.value)} required /></label></p>
+        <InviteeName name={name} person={person} onChange={(n, p) => { setName(n); setPerson(p); }} />
         <p><label>Email address <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label></p>
         <fieldset>
           <legend>What can they do?</legend>

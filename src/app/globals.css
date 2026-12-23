@@ -172,3 +172,12 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .family-links button { border: 0; background: none; width: 100%; padding: 9px 4px; color: #1f6b4a; text-align: start; cursor: pointer; }
 .family-links li + li { border-top: 1px solid #d4dfd8; }
 .family-links button:hover { text-decoration: underline; }
+
+/* The invitee's name, checked against the tree as it is typed. */
+.invitee [role='status'] { margin-inline-start: 8px; }
+.in-tree { color: #1f6b4a; font-size: 20px; font-weight: 700; }
+.not-in-tree { color: #b3261e; font-weight: 600; }
+.invitee-matches { list-style: none; margin: 0 0 12px; padding: 4px; max-width: 360px; max-height: 240px; overflow: auto; border: 1px solid #d4dfd8; border-radius: 10px; background: #fff; }
+.invitee-matches button { display: block; width: 100%; text-align: start; padding: 7px 9px; border: 0; background: transparent; border-radius: 6px; cursor: pointer; }
+.invitee-matches button:hover, .invitee-matches button:focus-visible { background: #eef5ef; }
+.invitee-matches small { display: block; color: #5d7167; }
