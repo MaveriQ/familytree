@@ -136,11 +136,11 @@ test('a Join button left open after the owner changed the role does not join, an
   await expect(s.getByText('as an editor')).toBeVisible();
   expect(await row('sam@example.com')).toEqual({ role: 'editor', status: 'invited', clerk_user_id: null });
 });
-test('the only owner cannot remove themselves', async ({ page, context }) => {
+test('the only owner has no Remove button', async ({ page, context }) => {
   await signIn(context, 'owner');
   await page.goto('/members');
-  await page.getByRole('row', { name: /Local owner/ }).getByRole('button', { name: 'Remove' }).click();
-  await page.getByRole('button', { name: 'Confirm: remove Local owner' }).click();
-  await expect(page.getByText('There must always be at least one owner. Make someone else an owner first.')).toBeVisible();
+  const owner = page.getByRole('row', { name: /Local owner/ });
+  await expect(owner).toBeVisible();
+  await expect(owner.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0);
   expect((await row('owner@example.com')).status).toBe('active');
 });

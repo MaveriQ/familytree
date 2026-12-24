@@ -61,6 +61,7 @@ export default function MembersPanel({ rows }: { rows: MemberRow[] }) {
         <tbody>
           {rows.map((r) => {
             const open = r.status === 'active' || r.status === 'invited' || r.status === 'expired';
+            const protectedOwner = onlyOwner && r.role === 'owner' && r.canSignIn;
             return (
               <tr key={r.id}>
                 <td dir="auto">{r.name}{r.isYou ? ' (you)' : ''}</td>
@@ -74,7 +75,7 @@ export default function MembersPanel({ rows }: { rows: MemberRow[] }) {
                 </td>
                 <td>{statusText(r)}</td>
                 <td>
-                  {r.status === 'active' && (confirming === r.id ? (
+                  {r.status === 'active' && !protectedOwner && (confirming === r.id ? (
                     <>
                       <button type="button" disabled={busy} onClick={() => act(() => remove(r.id))}>Confirm: remove {r.name}</button>{' '}
                       <button type="button" onClick={() => setConfirming(null)}>Keep</button>
