@@ -109,8 +109,13 @@ function without(from: Entry[], other: Entry[]) {
   });
 }
 
-/** Whether everything this changes was entered by `actor`, and everything it adds goes on something of theirs. */
-export async function isOwnChange(tx: Tx, actor: string, patch: Delta[]) {
+const linkTables = new Set(['families', 'family_partners', 'family_children']);
+
+/**
+ * Whether everything this changes was entered by `actor`, and everything it adds goes on something of theirs.
+ * `adding` is true for adding a relative, the one kind of change in which they may make new family links.
+ */
+export async function isOwnChange(tx: Tx, actor: string, patch: Delta[], adding: boolean) {
   const changed = changedFields(patch);
   const parents = changed.flatMap(({ path, before }) => {
     if (before !== undefined) return [];
@@ -133,9 +138,22 @@ export async function isOwnChange(tx: Tx, actor: string, patch: Delta[]) {
     }
     records.set(JSON.stringify([table, id]), needed);
   }
+  // New links between people they added: the couple's record is new or theirs, and everyone in the family is theirs.
+  const links: { fields: Field[]; needed: string[] }[] = [];
+  for (const row of adding ? patch : []) {
+    if (row.before || !linkTables.has(row.table)) continue;
+    const family = String(row.table === 'families' ? row.key.id : row.key.family_id);
+    const { rows } = await sql<{ id: string }>`select person_id as id from family_partners where family_id = ${family}
+      union select person_id from family_children where family_id = ${family}`.execute(tx);
+    const needed = rows.map(({ id }) => JSON.stringify(['people', id, 'id']));
+    if (!patch.some((other) => other.table === 'families' && !other.before && String(other.key.id) === family)) {
+      needed.push(JSON.stringify(['families', family, 'id']));
+    }
+    links.push({ fields: changedFields([row]), needed });
+  }
   const entries = patch.flatMap(({ table, key, before }) => holdsEntries(table)
     ? unitsOf(before).map((entry) => ({ path: entryPath(table, key.id, entry), before: undefined, after: true })) : []);
-  const asked = [...records.values()].flat().map((path) => ({ path, before: undefined, after: true }));
+  const asked = [...records.values(), ...links.map(({ needed }) => needed)].flat().map((path) => ({ path, before: undefined, after: true }));
   const prior = await origins(tx, [...changed, ...parents, ...entries, ...asked]);
   const theirs = (path: string) => prior.get(path)?.creator === actor;
   const ownRecord = (table: string, id: unknown) => records.get(JSON.stringify([table, String(id)]))?.every(theirs) ?? false;
@@ -152,10 +170,12 @@ export async function isOwnChange(tx: Tx, actor: string, patch: Delta[]) {
       (came.every((entry) => count(came, tagOf(entry)) <= count(gone, tagOf(entry))) || ownRecord(table, key.id));
   };
 
+  const linked = new Set(links.filter(({ needed }) => needed.every(theirs)).flatMap(({ fields }) => fields.map(({ path }) => path)));
   const newContainers = new Set(changed.filter(({ before }) => before === undefined).map(({ path }) => path));
   const sources = new Set(patch.filter((row) => row.table === 'records' && !row.before).map((row) => String(row.key.id)));
   let touchesEntries = false;
   const own = changed.every(({ path, before }) => {
+    if (linked.has(path)) return true;
     const [table, id, column, items, tag] = JSON.parse(path) as string[];
     if (holdsEntries(table) && column === 'units') {
       touchesEntries = true;

@@ -196,3 +196,23 @@ test('adding makes a value yours until someone else rewrites it, and an approved
   await approveSubmission(s.db, redate(s, s.actor, 'I1', 'EMIG', '1960', '1961'));
   await expect(redate(s, s.actor, 'I1', 'EMIG', '1961', '1962')).rejects.toBeInstanceOf(SubmittedForApproval);
 });
+
+test('an editor links people they added, without approval, and nobody else’s', async () => {
+  const s = await withOwnPerson();                                  // Ada (I1) is the owner's; Bo is the editor's
+  const add = async (member: typeof boss | Setup['actor'], anchor: string, relation: 'child' | 'spouse', name: string) =>
+    await addRelative(s.db, member, { anchor, relation, name }, await latestActionId(s.db)) as string;
+  const link = async (anchor: string, relation: 'child' | 'spouse' | 'sibling', existing: string) =>
+    addRelative(s.db, s.actor, { anchor, relation, existing }, await latestActionId(s.db));
+  const cy = await add(s.actor, 'I1', 'child', 'Cy Example');
+  const di = await add(s.actor, 'I1', 'child', 'Di Example');
+  const gil = await add(s.actor, di, 'spouse', 'Gil Example');     // no recorded parents
+  const theirs = await add(boss, 'I1', 'spouse', 'Fay Example');
+
+  await link(s.mine, 'spouse', cy);                                 // two of their own become a couple
+  await link(s.mine, 'child', gil);                                 // and get one of their own as a child
+  expect(await proposalsFor(s.db, owner, true)).toEqual([]);
+
+  await expect(link(di, 'spouse', theirs)).rejects.toBeInstanceOf(SubmittedForApproval);
+  await expect(link(di, 'spouse', 'I1')).rejects.toBeInstanceOf(SubmittedForApproval);
+  await expect(link(s.mine, 'child', theirs)).rejects.toBeInstanceOf(SubmittedForApproval);
+});

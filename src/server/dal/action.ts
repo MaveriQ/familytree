@@ -115,7 +115,7 @@ export async function withAction<T>(
       const changed = changedFields(patch);
       const newRelative = info.kind === 'add' && patch.some((row) => row.table === 'people' && !row.before) &&
         patch.every((row) => !row.before);
-      const own = needsReview && await isOwnChange(locked, member.id, patch);
+      const own = needsReview && await isOwnChange(locked, member.id, patch, info.kind === 'add');
       if (needsReview && changed.length && !newRelative && !own) {
         const action = await locked.selectFrom('actions').select('summary').where('id', '=', id).executeTakeFirstOrThrow();
         proposal = { patch, summary: action.summary };
