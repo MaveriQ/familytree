@@ -133,3 +133,53 @@ test('only editors are offered it', async ({ page, context }) => {
     await expect(page.getByRole('button', { name: 'Show the tour again' })).toHaveCount(0);
   }
 });
+
+/** Stops 2 and 3 point inside the person panel, which is short on a phone held sideways. */
+const inView = (page: Page, selector: string) => expect(page.locator(selector)).toBeInViewport({ ratio: 0.95 });
+
+test('what a stop points at stays on screen on a phone held sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await open(page);
+  await next(page);
+  await inView(page, '[data-tour="tab-add"]');
+  await next(page);
+  await inView(page, '[data-tour="add-fact"]');
+});
+
+test('the target is followed when the phone is rotated, also going back', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page);
+  await next(page);
+  await next(page);
+  await inView(page, '[data-tour="add-fact"]');
+  await page.setViewportSize({ width: 667, height: 375 });
+  await inView(page, '[data-tour="add-fact"]');
+  await card(page).getByRole('button', { name: 'Back' }).click();
+  await inView(page, '[data-tour="tab-add"]');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await inView(page, '[data-tour="tab-add"]');
+});
+
+test('afterwards the person and view asked for are still shown', async ({ page }) => {
+  await open(page, '/?person=I4');
+  await expect(card(page)).toBeVisible();
+  const done = saved(page);
+  await page.keyboard.press('Escape');
+  await done;
+  await expect(page.locator('[data-person="I4"]')).toHaveAttribute('aria-current', 'true');
+});
+
+test('a whole-tree default view comes back after the tour', async ({ page }) => {
+  await open(page);
+  let done = saved(page);
+  await page.keyboard.press('Escape');
+  await done;
+  await page.goto('/settings');
+  await page.getByRole('combobox', { name: 'Default tree view' }).selectOption('whole');
+  await page.getByRole('button', { name: 'Show the tour again' }).click();
+  await expect(card(page)).toBeVisible();
+  done = saved(page);
+  await page.keyboard.press('Escape');
+  await done;
+  await expect(page.getByRole('button', { name: 'Whole tree' })).toHaveAttribute('aria-pressed', 'true');
+});

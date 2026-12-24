@@ -179,6 +179,9 @@ export default function TreeApp({ approvals, data, start, checks: problems, stor
   }, [tourPerson, select]);
   function endTour() {
     setTour(null);
+    // Back to the person and view that were asked for: nothing could be picked before the tour began.
+    setPicked(null);
+    setMode(null);
     setPanelOpen(false);
     setTab(null);
     // If this fails, the tour simply shows again next time.

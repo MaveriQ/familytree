@@ -28,14 +28,20 @@ export default function Tour({ steps, onStep, onClose }: { steps: TourStep[]; on
 
   // Measured every frame: targets load late, the tree pans and zooms, windows resize and phones rotate.
   useEffect(() => {
-    let frame = 0, was = '', scrolled = false;
+    let frame = 0, was = '', scrolledAt = '';
     const measure = () => {
       const element = document.querySelector(step.target);
-      if (element && !scrolled && element.closest('#person-details-panel')) { // never a tree node: that would shift the canvas
-        element.scrollIntoView({ block: 'nearest' });
-        scrolled = true;
+      let r = element?.getBoundingClientRect();
+      const panel = element?.closest('#person-details-panel'); // never scroll to a tree node: that would shift the canvas
+      if (element && panel && r?.height) { // no height means the panel has yet to open
+        // Scroll again whenever the room changes: the panel opening, a resize, a rotation.
+        const room = `${window.innerWidth}x${window.innerHeight} ${panel.clientWidth}x${panel.clientHeight}`;
+        if (room !== scrolledAt) {
+          scrolledAt = room;
+          element.scrollIntoView({ block: 'nearest' });
+          r = element.getBoundingClientRect();
+        }
       }
-      const r = element?.getBoundingClientRect();
       const next: Measured = {
         target: r && r.width && r.height ? { left: r.left, top: r.top, width: r.width, height: r.height } : null,
         card: { width: cardRef.current?.offsetWidth ?? 0, height: cardRef.current?.offsetHeight ?? 0 },

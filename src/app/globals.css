@@ -23,6 +23,8 @@ button { font: inherit; color: inherit; }
 .canvas { container-type: inline-size; flex: 1; min-height: min(180px, 45dvh); min-width: 0; position: relative; }
 .panel { background: #fff; border-top: 1px solid #d4ddd5; padding: 0 16px; overflow-y: auto; flex-shrink: 0; container-type: inline-size; overflow-wrap: anywhere; scroll-padding-top: 88px; }
 .panel-resize-handle { display: none; }
+/* Short screens: the profile header scrolls away (PersonPanel.module.css), so no room is kept for it. */
+@media (max-height: 500px) { .panel { scroll-padding-top: 0; } }
 .panel.open { max-height: min(68dvh, calc(100dvh - var(--bar-h, 56px) - min(180px, 45dvh))); }
 @media (min-width: 768px) {
   .main { flex-direction: row; }
