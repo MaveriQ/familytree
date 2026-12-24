@@ -14,7 +14,7 @@ export default function NavLinks({ can, current, approvals = 0 }: { can: string[
   return (
     <nav className="nav" aria-label="Pages">
       {LINKS.filter((l) => !l.needs || can.includes(l.needs)).map((l) => (
-        <a key={l.key} href={l.href} aria-current={l.key === current ? 'page' : undefined}>{l.label}</a>
+        <a key={l.key} data-tour={`nav-${l.key}`} href={l.href} aria-current={l.key === current ? 'page' : undefined}>{l.label}</a>
       ))}
       {approvals > 0 && <a href="/history?tab=approvals" aria-label={`${approvals} pending approvals`}>{approvals}</a>}
     </nav>

@@ -37,6 +37,7 @@ export default function ActionTabs({ tabs, active, onChange }: {
           <button
             key={t.id}
             type="button"
+            data-tour={`tab-${t.id}`}
             className={t.id === 'add' ? styles.add : undefined}
             aria-expanded={t.id === active}
             aria-controls={t.id === active ? 'person-action' : undefined}

@@ -129,7 +129,7 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
         const label = ({ MARR: 'marriage', DIV: 'divorce', ENGA: 'engagement', NAME: 'name', BIRT: 'birth', DEAT: 'death', BURI: 'burial', CREM: 'cremation', NOTE: 'note' } as Record<string, string>)[tag];
         return <button type="button" key={tag} onClick={() => change({ index: -1, tag, label, value: '', date: '', place: '', editable: true, classification: undefined, nameParts: {}, citations: [], subordinateCount: 0 })}>Add {label}</button>;
       })}
-      <label>Add a fact <select value="" onChange={(event) => {
+      <label data-tour={family ? undefined : 'add-fact'}>Add a fact <select value="" onChange={(event) => {
         const tag = event.target.value;
         if (tag === 'SEX' && !family) {
           const existing = details.rows.find((row) => row.tag === 'SEX');

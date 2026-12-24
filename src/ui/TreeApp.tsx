@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { saveStartingPerson } from '@/app/editor/actions';
+import { saveTourSeen } from '@/app/settings/actions';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { findKinship } from '@/domain/kinship';
 import type { Check } from '@/domain/checks';
@@ -22,6 +23,8 @@ import PersonPanel from './PersonPanel';
 import PanelResizeHandle, { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH, MIN_TREE_WIDTH, RESIZE_HANDLE_WIDTH } from './PanelResizeHandle';
 import TreeCanvas from './TreeCanvas';
 import ActionTabs, { type ActionTab } from './ActionTabs';
+import Tour from './tour/Tour';
+import { tourSteps, type TourStep } from './tour/steps';
 
 import { defaultViewKey, store, useStored } from './tree-preferences';
 import { useBrowserHomePerson } from './useBrowserHomePerson';
@@ -65,7 +68,7 @@ function Explanation({ tree, familyId }: { tree: Tree; familyId: string }) {
   );
 }
 
-export default function TreeApp({ approvals, data, start, checks: problems, storeKey, can, notice, account, requestedPerson, version, homePerson, homeNeverSet }: { approvals: number; data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode; requestedPerson?: string; version: number; homePerson: string | null; homeNeverSet: boolean }) {
+export default function TreeApp({ approvals, data, start, checks: problems, storeKey, can, notice, account, requestedPerson, version, homePerson, homeNeverSet, showTour }: { showTour: boolean; approvals: number; data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode; requestedPerson?: string; version: number; homePerson: string | null; homeNeverSet: boolean }) {
   const router = useRouter();
   const [editorMessage, setEditorMessage] = useState('');
   const baseTree = useMemo(() => fromData(data), [data]);
@@ -163,6 +166,25 @@ export default function TreeApp({ approvals, data, start, checks: problems, stor
     closeMenu(true);
   }
 
+  // Whom the tour is about is fixed when it starts, so it does not change under the person reading it.
+  const [tour, setTour] = useState(() => showTour ? { person: me ?? selected, steps: tourSteps({ id: me ?? selected, isHome: !!me }) } : null);
+  const tourPerson = tour?.person;
+  const showStop = useCallback((step: TourStep) => {
+    if (!tourPerson) return;
+    select(tourPerson);
+    setMode('around');
+    setPanelOpen(step.panel);
+    setTab(step.tab ? { person: tourPerson, name: step.tab } : null);
+    setMenu(null);
+  }, [tourPerson, select]);
+  function endTour() {
+    setTour(null);
+    setPanelOpen(false);
+    setTab(null);
+    // If this fails, the tour simply shows again next time.
+    void saveTourSeen(true).then((result) => { if ('ok' in result) router.refresh(); }).catch(() => {});
+  }
+
   const currentFamily = familyDetail ? tree.families.get(familyDetail.family) : undefined;
   const duplicateFamilies = currentFamily?.partners.length === 2 ? [...tree.families.values()].filter((entry) =>
     entry.id !== currentFamily.id && entry.partners.length === 2 &&
@@ -191,7 +213,7 @@ export default function TreeApp({ approvals, data, start, checks: problems, stor
             </button>
           )}
         </div>
-        {account && <div className="account">{account}</div>}
+        {account && <div className="account" data-tour="account">{account}</div>}
       </header>
       {showProblems && (
         <section className="problems" aria-label="Things to check">
@@ -276,6 +298,7 @@ export default function TreeApp({ approvals, data, start, checks: problems, stor
           </PersonPanel>
         </aside>
       </div>
+      {mounted && tour && <Tour steps={tour.steps} onStep={showStop} onClose={endTour} />}
       {menu && <div className="tree-menu" ref={menuRef} role="group" aria-label="Tree actions"
         style={{ left: Math.max(4, Math.min(menu.x, window.innerWidth - 230)), top: Math.max(4, Math.min(menu.y, window.innerHeight * 0.55 - 8)) }}
         onKeyDown={(event) => {
