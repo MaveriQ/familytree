@@ -94,10 +94,32 @@ export async function isOwnChange(tx: Tx, actor: string, changed: Field[]) {
     const key = JSON.stringify([...parts.slice(0, first + 2), '@exists']);
     return [{ path: key, before: undefined, after: true }];
   });
-  const prior = await origins(tx, [...changed, ...parents]);
+  // The person or family a fact belongs to: whoever added it may go on adding facts to it.
+  const recordOf = (path: string) => {
+    const [table, id, column, items] = JSON.parse(path) as string[];
+    return (table === 'people' || table === 'families') && column === 'units' && (items === '@items' || items === undefined)
+      ? JSON.stringify([table, id, 'id']) : undefined;
+  };
+  // With two facts of one kind the list is compared whole. It only adds when every earlier entry is still there, in order.
+  const onlyAdds = (before: unknown, after: unknown) => {
+    if (!Array.isArray(before) || !Array.isArray(after)) return false;
+    let next = 0;
+    return before.every((entry) => {
+      while (next < after.length && !equalValue(entry, after[next])) next++;
+      return next++ < after.length;
+    });
+  };
+  const records = changed.flatMap(({ path, before }) => {
+    const record = before === undefined || Array.isArray(before) ? recordOf(path) : undefined;
+    return record ? [{ path: record, before: undefined, after: true }] : [];
+  });
+  const prior = await origins(tx, [...changed, ...parents, ...records]);
   const newContainers = new Set(changed.filter(({ before }) => before === undefined).map(({ path }) => path));
-  return changed.every(({ path, before }) => {
-    if (before !== undefined) return prior.get(path)?.creator === actor;
+  return changed.every(({ path, before, after }) => {
+    const record = recordOf(path);
+    const ownRecord = !!record && prior.get(record)?.creator === actor;
+    if (before !== undefined) return (ownRecord && onlyAdds(before, after)) || prior.get(path)?.creator === actor;
+    if (ownRecord) return true;
     const parts = JSON.parse(path) as string[];
     const first = parts.indexOf('@items');
     if (first < 0 || parts.length <= first + 2) return false;
