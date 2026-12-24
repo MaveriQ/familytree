@@ -12,13 +12,14 @@ import type { Node, Unit } from '@/gedcom/node';
 import { accessFor, type Member } from '../access';
 import { AccessError, Forbidden } from '../errors';
 import { storedFor } from '../redact';
+import { proposalsForRecord } from './approvals';
 import { informationSource, latestActionId, readSnapshot, StaleError, withAction, type Tx } from './action';
 import { assertCan, loadStored, saveStored } from './tree';
 
 const unit = (tag: string, value: string): Unit => ({ dialect: '7.0', node: { tag, value, children: [] } });
 const idFor = (prefix: string) => prefix + randomUUID().replaceAll('-', '').slice(0, 19);
 type TextField = { tag: 'NAME' | 'SEX' | 'NOTE'; index: number; value: string };
-type Add = { anchor?: string; relation?: Relationship; name?: string; sex?: SexCode; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; childrenToInclude?: string[]; requestId?: string; informationSource?: string; marriage?: 'married' | 'not-married' | 'not-stated' };
+type Add = { anchor?: string; relation?: Relationship; name?: string; sex?: SexCode; existing?: string; family?: string; separatePerson?: boolean; parentLink?: ParentLink; otherParentUnknown?: boolean; childrenToInclude?: string[]; requestId?: string; informationSource?: string; proposalNote?: string; marriage?: 'married' | 'not-married' | 'not-stated' };
 
 export function detailDigest(units: Unit[]) {
   return createHash('sha256').update(JSON.stringify(units)).digest('hex');
@@ -47,6 +48,7 @@ export async function detailsFor(db: Kysely<Database>, member: Member, id: strin
   if (!record) return null;
   return {
     name: personOf(person).name,
+    submissions: member.role === 'editor' ? await proposalsForRecord(db, member, id, familyId) : [],
     personStatus: editable ? personOf(person).living : null,
     token: editable ? detailDigest(record.units) : null,
     sources: editable ? stored.records.filter((entry) => entry.tag === 'SOUR').map((entry) => ({
@@ -153,10 +155,10 @@ function editUnits(baseline: Unit[], patch: DetailPatch, familyId?: string): Uni
 }
 
 export async function patchDetail(db: Kysely<Database>, member: Member, id: string, familyId: string | undefined,
-  token: string, patch: DetailPatch, resolveToken?: string, source?: string) {
+  token: string, patch: DetailPatch, resolveToken?: string, source?: string, proposalNote?: string) {
   requireEdit(member);
   if (!patch || !Number.isSafeInteger(patch.index) || patch.index < -1 || typeof token !== 'string') throw new AccessError('Invalid edit.');
-  await withAction(db, member, { kind: 'edit', summary: 'Edited family tree details', informationSource: source }, async (tx) => {
+  await withAction(db, member, { kind: 'edit', summary: 'Edited family tree details', informationSource: source, proposalNote }, async (tx) => {
     const before = await loadStored(tx);
     const next = structuredClone(before);
     const person = next.people.find((p) => p.id === id);
@@ -208,6 +210,7 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
       (input.anchor && !['parent', 'child', 'sibling', 'spouse'].includes(input.relation ?? '')) ||
       (!input.existing && (!validText(input.name, 200) || /[\r\n]/.test(input.name)))) throw new AccessError('Enter a valid name and relationship.');
   const source = informationSource(input.informationSource);
+  const proposalNote = informationSource(input.proposalNote);
   const requestId = input.requestId;
   if (requestId !== undefined && (typeof requestId !== 'string' ||
       !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestId))) throw new AccessError('Start a new relative form.');
@@ -216,9 +219,10 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
     input.parentLink, input.otherParentUnknown, input.childrenToInclude, input.marriage,
     ...(input.sex && input.sex !== 'U' && !input.existing ? [input.sex] : []),
     ...(source ? [{ informationSource: source }] : []),
+    ...(proposalNote ? [{ proposalNote }] : []),
   ])).digest('hex');
   try {
-    return await withAction(db, member, { kind: 'add', summary: 'Added the first person', informationSource: source }, async (tx, actionId) => {
+    return await withAction(db, member, { kind: 'add', summary: 'Added the first person', informationSource: source, proposalNote }, async (tx, actionId) => {
       const before = await loadStored(tx);
       const next = structuredClone(before);
       const anchor = next.people.find((p) => p.id === input.anchor);
@@ -319,7 +323,7 @@ export async function addRelative(db: Kysely<Database>, member: Member, input: A
         person_id: id, action_id: actionId,
       }).execute();
       return id;
-    }, { check: async (tx) => {
+    }, { proposalRequest: requestId ? { id: requestId, content: inputHash } : undefined, check: async (tx) => {
       if (requestId) {
         const saved = await tx.selectFrom('editor_requests').select(['revision', 'input_hash', 'person_id'])
           .where('member_id', '=', member.id).where('request_id', '=', requestId).executeTakeFirst();

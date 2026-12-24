@@ -5,7 +5,7 @@ import { latestActionId } from '@/server/dal/action';
 import { addRelative, detailsFor, patchDetail } from '@/server/dal/editor';
 import { applyUndo, reviewUndo } from '@/server/dal/undo';
 import { loadStored } from '@/server/dal/tree';
-import { migratedEmptyDb, owner, editor, freshDb } from './helpers';
+import { approveSubmission, migratedEmptyDb, owner, editor, freshDb } from './helpers';
 
 const actingOwner = { ...owner, revision: 0 };
 const actingEditor = { ...editor, revision: 0 };
@@ -14,7 +14,9 @@ const fixture = Buffer.from('0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 NAME Tes
 async function editBirth(db: Awaited<ReturnType<typeof freshDb>>, actor: typeof actingOwner, date: string, place: string) {
   const details = (await detailsFor(db, actor, 'I1'))!;
   const index = details.rows.find((row) => row.tag === 'BIRT')!.index;
-  await patchDetail(db, actor, 'I1', undefined, details.token!, { tag: 'BIRT', index, date, place });
+  const save = patchDetail(db, actor, 'I1', undefined, details.token!, { tag: 'BIRT', index, date, place });
+  if (actor.role === 'editor') await approveSubmission(db, save);
+  else await save;
   return Number(await latestActionId(db));
 }
 
@@ -35,7 +37,7 @@ test('older undo restores a birth date and keeps another editor’s later place'
   const reversal = Number(await latestActionId(db));
   await expect(reviewUndo(db, actingOwner, edit)).rejects.toThrow('already undone');
   const redo = await reviewUndo(db, actingEditor, reversal);
-  await applyUndo(db, actingEditor, reversal, redo.version, []);
+  await approveSubmission(db, applyUndo(db, actingEditor, reversal, redo.version, []));
   expect((await detailsFor(db, actingOwner, 'I1'))!.rows.find((row) => row.tag === 'BIRT'))
     .toMatchObject({ date: '1930', place: 'New Town' });
 });
@@ -100,7 +102,7 @@ test('stale forms editing separate birth fields save safely, while overwrite ask
   const initial = (await detailsFor(db, actingEditor, 'I1'))!;
   const index = initial.rows.find((row) => row.tag === 'BIRT')!.index;
   await editBirth(db, actingOwner, '1930', 'Old Town');
-  await patchDetail(db, actingEditor, 'I1', undefined, initial.token!, { tag: 'BIRT', index, date: '1920', place: 'New Town' });
+  await approveSubmission(db, patchDetail(db, actingEditor, 'I1', undefined, initial.token!, { tag: 'BIRT', index, date: '1920', place: 'New Town' }));
   const merged = (await detailsFor(db, actingEditor, 'I1'))!;
   expect(merged.rows.find((row) => row.tag === 'BIRT')).toMatchObject({ date: '1930', place: 'New Town' });
 
@@ -111,7 +113,7 @@ test('stale forms editing separate birth fields save safely, while overwrite ask
   await expect(patchDetail(db, actingEditor, 'I1', undefined, initial.token!, draft, (error as InstanceType<typeof DetailConflict>).currentToken))
     .rejects.toBeInstanceOf(DetailConflict);
   const latest = (await detailsFor(db, actingEditor, 'I1'))!;
-  await patchDetail(db, actingEditor, 'I1', undefined, initial.token!, draft, latest.token!);
+  await approveSubmission(db, patchDetail(db, actingEditor, 'I1', undefined, initial.token!, draft, latest.token!));
   expect((await detailsFor(db, actingEditor, 'I1'))!.rows.find((row) => row.tag === 'BIRT'))
     .toMatchObject({ date: '1940', place: 'New Town' });
 });

@@ -2,7 +2,7 @@
 
 import { addRelative, DetailConflict, detailsFor, patchDetail, setPersonStatus, setStartingPerson } from '@/server/dal/editor';
 import { AccessError, Forbidden } from '@/server/errors';
-import { StaleError } from '@/server/dal/action';
+import { StaleError, SubmittedForApproval } from '@/server/dal/action';
 import { changeParentLink } from '@/server/dal/family';
 import { changeFact } from '@/server/dal/fact-operations';
 import type { FactOperation } from '@/edit/fact-operations';
@@ -24,6 +24,7 @@ export async function personDetails(id: string, family?: string) {
 async function mutation<T>(work: () => Promise<T>) {
   try { return { ok: true as const, value: await work() }; }
   catch (error) {
+    if (error instanceof SubmittedForApproval) return { ok: false as const, error: error.message, proposalId: error.proposalId };
     if (error instanceof StaleError) return { ok: false as const, error: 'The tree changed while you were editing. Review the latest values before saving.' };
     if (error instanceof AccessError || error instanceof Forbidden) return { ok: false as const, error: error.message };
     if (error instanceof Error && 'code' in error &&
@@ -35,10 +36,10 @@ async function mutation<T>(work: () => Promise<T>) {
   }
 }
 
-export async function saveDetail(id: string, family: string | undefined, token: string, patch: Parameters<typeof patchDetail>[5], resolveToken?: string, source?: string) {
+export async function saveDetail(id: string, family: string | undefined, token: string, patch: Parameters<typeof patchDetail>[5], resolveToken?: string, source?: string, proposalNote?: string) {
   return mutation(async () => {
     try {
-      await asMember((db, member) => patchDetail(db, member, id, family, token, patch, resolveToken, source));
+      await asMember((db, member) => patchDetail(db, member, id, family, token, patch, resolveToken, source, proposalNote));
       return { conflict: null };
     } catch (error) {
       if (error instanceof DetailConflict) return {

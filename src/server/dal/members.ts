@@ -186,6 +186,8 @@ export async function changeRole(d: Kysely<Database>, member: Member, id: string
   await withAction(d, member, { kind: 'access', summary: () => `Changed ${name} from ${was} to ${roleWord(role)}` }, async (tx) => {
     if (was === role) return;   // nothing changes, so nothing is recorded
     await tx.updateTable('members').set((eb) => ({ role, revision: eb('revision', '+', 1) })).where('id', '=', id).execute();   // also for an active member: requests begun under the old grant are refused
+    await tx.updateTable('change_proposals').set({ status: 'stale', decided_at: new Date() })
+      .where('member_id', '=', id).where('status', '=', 'pending').execute();
   }, {
     check: async (tx) => {
       const cur = await tx.selectFrom('members').select(['name', 'role', 'status', 'clerk_user_id']).where('id', '=', id).executeTakeFirst();
@@ -202,6 +204,8 @@ export async function removeMember(d: Kysely<Database>, member: Member, id: stri
   let name = '';
   await withAction(d, member, { kind: 'access', summary: () => `Removed ${name}` }, async (tx) => {
     await tx.updateTable('members').set((eb) => ({ status: 'removed', removed_at: new Date(), revision: eb('revision', '+', 1) })).where('id', '=', id).execute();
+    await tx.updateTable('change_proposals').set({ status: 'stale', decided_at: new Date() })
+      .where('member_id', '=', id).where('status', '=', 'pending').execute();
   }, {
     check: async (tx) => {
       const cur = await tx.selectFrom('members').select(['name', 'role', 'status', 'clerk_user_id']).where('id', '=', id).executeTakeFirst();

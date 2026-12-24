@@ -1,5 +1,6 @@
 'use server';
 
+import { SubmittedForApproval } from '@/server/dal/action';
 import { markDeceased } from '@/server/dal/living';
 import { asMember } from '@/server/dal/session';
 import { Forbidden } from '@/server/dal/tree';
@@ -11,6 +12,7 @@ export async function markSelectedDeceased(ids: string[], based: number): Promis
     const n = new Set(ids).size;
     return { message: `Marked ${n} ${n === 1 ? 'person' : 'people'} as deceased` };
   } catch (e) {
+    if (e instanceof SubmittedForApproval) return { message: e.message };
     if (e instanceof Forbidden) return { message: e.message };
     throw e;
   }

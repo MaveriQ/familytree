@@ -16,6 +16,7 @@ export const ENTRY_POINTS: Record<string, Record<string, Call>> = {
   'api/export/route.ts': { GET: async () => (await import('@/app/api/export/route')).GET(new Request(u('/api/export?version=7.0&living=include'))) },
   'api/imports/route.ts': { POST: async () => (await import('@/app/api/imports/route')).POST(new Request(u('/api/imports'), { method: 'POST', body: form() })) },
   'api/imports/[id]/original/route.ts': { GET: async () => (await import('@/app/api/imports/[id]/original/route')).GET(new Request(u('/api/imports/1/original')), { params: Promise.resolve({ id: '1' }) }) },
+  'history/actions.ts': { reviewProposal: async () => (await import('@/app/history/actions')).reviewProposal(1, true, '', true) },
   'import/actions.ts': {
     reviewWith: async () => (await import('@/app/import/actions')).reviewWith(1, {}),
     confirmImport: async () => (await import('@/app/import/actions')).confirmImport(1, {} as never, 0),

@@ -1,3 +1,4 @@
+import { pendingCount } from './approvals';
 import { latestActionId } from './action';
 import { db } from '@/db/client';
 import { accessFor } from '../access';
@@ -8,7 +9,7 @@ import { pendingInvitationFor, type Waiting } from './members';
 import { Forbidden, readTreeFor, type TreeView } from './tree';
 
 export type TreePage =
-  | { kind: 'ok'; view: TreeView }
+  | { kind: 'ok'; view: TreeView; approvals: number }
   | { kind: 'empty'; canImport: boolean; canEdit: boolean; version: number }
   | { kind: 'forbidden' }
   | { kind: 'signed-out'; setUp: boolean }
@@ -23,7 +24,7 @@ export async function treePage(): Promise<TreePage> {
   const member = visitor.member;
   try {
     const view = await readTreeFor(d, member);
-    if (view) return { kind: 'ok', view };
+    if (view) return { kind: 'ok', view, approvals: await pendingCount(d, member) };
     const access = accessFor(member, { people: new Map(), families: new Map() });
     return { kind: 'empty', canImport: access.can('import'), canEdit: access.can('edit'), version: await latestActionId(d) };
   } catch (e) {

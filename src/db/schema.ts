@@ -36,6 +36,14 @@ export interface Database {
     id: Generated<number>; action_id: number; table_name: string;
     row_key: ColumnType<Record<string, unknown>, string, string>; before: ColumnType<Record<string, unknown> | null, string | null, string | null>; after: ColumnType<Record<string, unknown> | null, string | null, string | null>;
   };
+  change_proposals: {
+    id: Generated<number>; member_id: string; revision: number; submitted_at: Generated<Date>;
+    kind: string; summary: string; source: string | null; note: string | null; undo_of: number | null; baseline: number;
+    patch: Json; fingerprint: string; status: Opt<'pending' | 'approved' | 'declined' | 'stale'>;
+    reviewer: Opt<string | null>; reason: Opt<string | null>; decided_at: Opt<Date | null>;
+    action_id: Opt<number | null>;
+  };
+  contribution_origins: { path: string; creator: string | null; changed_at: number };
   editor_requests: {
     member_id: string; request_id: string; revision: number; input_hash: string; person_id: string; action_id: number | null;
   };

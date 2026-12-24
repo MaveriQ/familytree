@@ -30,9 +30,10 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
   const [message, setMessage] = useState('');
   const [draft, setDraft] = useState<Row | null>(null);
   const [source, setSource] = useState('');
+  const [proposalNote, setProposalNote] = useState('');
   const [statusSource, setStatusSource] = useState('');
   const [conflict, setConflict] = useState<Conflict>();
-  function edit(row: Row | null) { setConflict(undefined); setDraft(row); if (!row) setSource(''); }
+  function edit(row: Row | null) { setConflict(undefined); setDraft(row); if (!row) { setSource(''); setProposalNote(''); } }
   const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [status, setStatus] = useState<Details['personStatus']>(null);
@@ -54,13 +55,21 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
         ? { tag: draft.tag as 'NAME' | 'SEX' | 'NOTE', index: draft.index, value: draft.value }
         : { tag: draft.tag, index: draft.index, date: draft.date, place: draft.place, reveal,
           description: factPayload(draft.tag) !== 'event' && draft.value !== details.rows.find((row) => row.index === draft.index)?.value ? draft.value : undefined,
-          classification: draft.classification !== details.rows.find((row) => row.index === draft.index)?.classification ? draft.classification : undefined }, resolveToken, source);
+          classification: draft.classification !== details.rows.find((row) => row.index === draft.index)?.classification ? draft.classification : undefined }, resolveToken, source, proposalNote);
       if (result.ok && result.value.conflict) {
         setConflict(result.value.conflict);
         setMessage('Someone saved different values while you were editing.');
         return;
       }
-      if (!result.ok) { setMessage(result.error); return; }
+      if (!result.ok) {
+        setMessage(result.error);
+        if (result.proposalId) {
+          edit(null);
+          setDetails(await personDetails(id, family));
+          router.refresh();
+        }
+        return;
+      }
       setDetails(await personDetails(id, family));
       edit(null);
       setMessage('Saved.');
@@ -71,6 +80,10 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
 
   return <section className="editor-fields" aria-label={family ? 'Relationship details' : 'Person details'}>
     <p role="status">{message || (!details ? 'Loading details…' : '')}</p>
+    {!!details?.submissions.length && <section aria-label="Your submissions">
+      <a href="/history?tab=submissions">My submissions</a>
+      <ul>{details.submissions.map((submission) => <li key={submission.id}>{submission.summary} · {submission.status}</li>)}</ul>
+    </section>}
     {!family && !draft && details?.token && <form onSubmit={(event) => {
       event.preventDefault();
       if (!status || !details.token) return;
@@ -150,6 +163,7 @@ export function DetailPanel({ id, family }: { id: string; family?: string }) {
         Confirm that this may make the person’s details visible to view-only members
       </label>}
       <InformationSourceField value={source} onChange={setSource} />
+    <label>Note for owner (optional) <input maxLength={400} value={proposalNote} onChange={(event) => setProposalNote(event.target.value)} /></label>
       {conflict ? <fieldset>
         <legend>Compare saved and proposed values</legend>
         {conflict.fields.map((field) => <dl key={field.path.join('/')}>
@@ -175,6 +189,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
   const [relation, setRelation] = useState<Relationship>(relationship ?? 'sibling');
   const [name, setName] = useState('');
   const [source, setSource] = useState('');
+  const [proposalNote, setProposalNote] = useState('');
   const [sex, setSex] = useState<SexCode>('U');
   const [family, setFamily] = useState('');
   const [excludedSiblings, setExcludedSiblings] = useState<string[]>([]);
@@ -199,14 +214,23 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
         family: family && family !== 'unknown' ? family : undefined,
         otherParentUnknown: family === 'unknown',
         childrenToInclude: parentFamily?.children.filter((child) => !excludedSiblings.includes(child.personId)).map((child) => child.personId),
-        parentLink: parentLink || undefined, marriage, separatePerson, informationSource: source || undefined };
+        parentLink: parentLink || undefined, marriage, separatePerson, informationSource: source || undefined, proposalNote: proposalNote || undefined };
       const content = JSON.stringify(input);
       if (attempt.current?.content !== content) attempt.current = { content, id: crypto.randomUUID() };
       const result = await saveRelative({ ...input, requestId: attempt.current.id }, version);
-      if (!result.ok) { setMessage(result.error); return; }
+      if (!result.ok) {
+        setMessage(result.error);
+        if (result.proposalId) {
+          setName('');
+          setExisting('');
+          router.refresh();
+        }
+        return;
+      }
       attempt.current = null;
       setName('');
       setSource('');
+      setProposalNote('');
       setSex('U');
       setExisting('');
       setSeparatePerson(false);
@@ -261,6 +285,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
     {message.startsWith('A person already uses') && <label><input type="checkbox" checked={separatePerson} onChange={(event) => setSeparatePerson(event.target.checked)} />Create a different person</label>}
     {anchor && <PersonSearch onSelect={setExisting} />}
     <InformationSourceField value={source} onChange={setSource} />
+    <label>Note for owner (optional) <input maxLength={400} value={proposalNote} onChange={(event) => setProposalNote(event.target.value)} /></label>
     <div><button disabled={busy}>Save</button>
       {anchor && <button type="button" disabled={busy || (!name.trim() && !existing)} onClick={() => void save(true)}>Save and add another</button>}
     </div>

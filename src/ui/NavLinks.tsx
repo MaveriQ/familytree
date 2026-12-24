@@ -10,12 +10,13 @@ const LINKS: { href: string; label: string; key: string; needs?: Action }[] = [
 ];
 
 /** Shows only what this member may open. Each page checks again where the work is done. */
-export default function NavLinks({ can, current }: { can: string[]; current: string }) {
+export default function NavLinks({ can, current, approvals = 0 }: { can: string[]; current: string; approvals?: number }) {
   return (
     <nav className="nav" aria-label="Pages">
       {LINKS.filter((l) => !l.needs || can.includes(l.needs)).map((l) => (
         <a key={l.key} href={l.href} aria-current={l.key === current ? 'page' : undefined}>{l.label}</a>
       ))}
+      {approvals > 0 && <a href="/history?tab=approvals" aria-label={`${approvals} pending approvals`}>{approvals}</a>}
     </nav>
   );
 }

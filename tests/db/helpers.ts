@@ -8,7 +8,7 @@ import { toStored } from '../../src/gedcom/store';
 import { emptyStored } from '../../src/gedcom/node';
 import type { Member, Role } from '../../src/server/access';
 import { migrate } from '../../src/db/migrations';
-import { withAction } from '../../src/server/dal/action';
+import { SubmittedForApproval, withAction } from '../../src/server/dal/action';
 import { saveStored } from '../../src/server/dal/tree';
 import { makeDb } from '../../src/db/client';
 import type { Database, MemberStatus } from '../../src/db/schema';
@@ -138,4 +138,19 @@ export function deferred<T = void>(): { promise: Promise<T>; resolve(v: T): void
 export function barrier(n: number): () => Promise<void> {
   let arrived = 0; const all = deferred();
   return () => { if (++arrived >= n) all.resolve(); return all.promise; };
+}
+
+/** Approve a test editor's submission through the owner workflow. */
+export async function approveSubmission(d: Kysely<Database>, submit: Promise<unknown>): Promise<number> {
+  const { decideProposal } = await import('@/server/dal/approvals');
+  try {
+    await submit;
+  } catch (error) {
+    if (!(error instanceof SubmittedForApproval)) throw error;
+    const outcome = await decideProposal(d, owner, error.proposalId, true, '');
+    if (outcome !== 'approved') throw new Error(`Unexpected proposal outcome: ${outcome}`);
+    const row = await d.selectFrom('change_proposals').select('action_id').where('id', '=', error.proposalId).executeTakeFirstOrThrow();
+    return Number(row.action_id);
+  }
+  throw new Error('Expected an editor submission.');
 }

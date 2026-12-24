@@ -29,7 +29,7 @@ test('search selects a person and the context menu can open the relative form', 
   await expect(row.getByRole('cell', { name: 'Conversation with a relative' })).toBeVisible();
 });
 
-test('two editors compare conflicting names and History can review an older edit', async ({ page, browser }) => {
+test('an editor submits a conflicting name and the owner approves it from History', async ({ page, browser }) => {
   const { E2E_ORIGIN } = await import('./origin');
   const otherContext = await browser.newContext({ baseURL: E2E_ORIGIN });
   await signIn(otherContext, 'editor');
@@ -49,11 +49,18 @@ test('two editors compare conflicting names and History can review an older edit
     await other.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(other.getByRole('group', { name: 'Compare saved and proposed values' })).toContainText('First Example');
     await other.getByRole('button', { name: 'Use my changes' }).click();
-    await expect(other.getByRole('heading', { name: 'Second Example' })).toBeVisible();
-
+    await expect(other.getByText('Submitted for owner approval.')).toBeVisible();
+    await expect(other.getByRole('heading', { name: 'First Example' })).toBeVisible();
+    await other.goto('/history?tab=submissions');
+    await expect(other.getByText('Local editor ·', { exact: false })).toContainText('pending');
+    await page.goto('/history?tab=approvals');
+    await expect(page.getByRole('cell', { name: 'Second Example', exact: true })).toBeVisible();
+    await page.getByRole('checkbox', { name: /I reviewed/ }).check();
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(page.getByText('No proposals to show.')).toBeVisible();
     await page.goto('/history');
     const sourcedEdit = page.getByRole('row').filter({ hasText: 'Family register' });
-    await expect(sourcedEdit.getByRole('cell', { name: 'Local editor' })).toBeVisible();
+    await expect(sourcedEdit.getByRole('cell', { name: /Local editor.*Approved by Local owner/ })).toBeVisible();
     await page.getByRole('row').filter({ hasText: 'Edited family tree details' }).nth(1).getByRole('button', { name: 'Undo' }).click();
     const earlier = page.getByRole('group').filter({ hasText: 'Restore the earlier value' });
     await expect(earlier).toContainText('Second Example');

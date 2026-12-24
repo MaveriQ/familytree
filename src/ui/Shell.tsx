@@ -1,5 +1,6 @@
+import { pendingCount } from '@/server/dal/approvals';
 import { whoIsVisiting } from '@/server/dal/member';
-import { permissionsOf } from '@/server/dal/session';
+import { asMember, permissionsOf } from '@/server/dal/session';
 import { Forbidden } from '@/server/errors';
 import { authMode } from '@/server/auth/mode';
 import AccountButton from './AccountButton';
@@ -18,6 +19,7 @@ export default async function Shell({ current, title, children }: {
   if (visitor.kind === 'signed-out') return <Gate kind={authMode() === 'off' ? 'not-set-up' : 'signed-out'} />;
   if (visitor.kind === 'stranger') return <Gate kind="no-access" />;
   const can = permissionsOf(visitor.member);
+  const approvals = visitor.member.role === 'owner' ? await asMember(pendingCount) : 0;
   let body: React.ReactNode;
   try {
     body = await children({ can });
@@ -27,7 +29,7 @@ export default async function Shell({ current, title, children }: {
   }
   return (
     <div className="page">
-      <header className="bar"><h1>Family tree</h1><NavLinks can={can} current={current} /><PersonSearch /><div className="account"><AccountButton /></div></header>
+      <header className="bar"><h1>Family tree</h1><NavLinks approvals={approvals} can={can} current={current} /><PersonSearch /><div className="account"><AccountButton /></div></header>
       <main className="content"><h2>{title}</h2>{body}</main>
     </div>
   );

@@ -1,15 +1,27 @@
+import { createHash } from 'node:crypto';
+import { actionDelta, changedFields, isOwnChange, trackContributions } from './contributions';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from '@/db/schema';
 import type { Member } from '../access';
 import { AccessError, Forbidden } from '../errors';
 
 export type Tx = Transaction<Database>;
-export interface ActionInfo { kind: 'export' | 'import' | 'mark-deceased' | 'access' | 'edit' | 'add' | 'undo' | 'merge' | 'remove'; summary: string | (() => string); informationSource?: string; importId?: number; undoOf?: number; keepEmpty?: boolean }
+export interface ActionInfo { kind: 'export' | 'import' | 'mark-deceased' | 'access' | 'edit' | 'add' | 'undo' | 'merge' | 'remove'; summary: string | (() => string); informationSource?: string; proposalNote?: string; importId?: number; undoOf?: number; keepEmpty?: boolean }
 /** The tree changed since the caller looked at it. */
 export class StaleError extends Error {
   constructor() { super('The tree changed after you looked at it.'); this.name = 'StaleError'; }
 }
+export class SubmittedForApproval extends Error {
+  constructor(readonly proposalId: number) {
+    super('Submitted for owner approval.');
+  }
+}
+
+const reviewable = new Set(['edit', 'add', 'remove', 'undo', 'mark-deceased']);
+const treeKinds = new Set([...reviewable, 'import', 'merge']);
+
 export interface Guard {
+  proposalRequest?: { id: string; content: string };
   basedOn?: number;                    // the latest action id the caller saw
   check?: (tx: Tx) => Promise<void>;   // runs under the lock, before the action exists; may throw
   /** Skips the "is this member active" check, for accepting an invitation only: the joiner is still `invited`. `check` must verify that row. */
@@ -78,13 +90,60 @@ export async function withAction<T>(
   d: Kysely<Database>, member: Pick<Member, 'id' | 'role' | 'revision'>, info: ActionInfo,
   fn: (tx: Tx, actionId: number) => Promise<T>, guard: Guard = {},
 ): Promise<T> {
-  return d.transaction().execute(async (tx) => {
+  const result = await d.transaction().execute(async (tx) => {
     await lockTree(tx);
     if (!guard.joining) await assertActive(tx, member);
+    const requestFingerprint = guard.proposalRequest
+      ? createHash('sha256').update(JSON.stringify(guard.proposalRequest)).digest('hex') : undefined;
+    if (requestFingerprint && member.role === 'editor') {
+      const pending = await tx.selectFrom('change_proposals').select('id')
+        .where('member_id', '=', member.id).where('revision', '=', member.revision ?? 0)
+        .where('fingerprint', '=', requestFingerprint).executeTakeFirst();
+      if (pending) return { proposalId: Number(pending.id) };
+    }
     if (guard.basedOn !== undefined && (await latestActionId(tx)) !== guard.basedOn) throw new StaleError();
     await guard.check?.(tx);
-    return recordAction(tx, member.id, info, fn);
+    if (!treeKinds.has(info.kind)) return { value: await recordAction(tx, member.id, info, fn) };
+
+    const needsReview = member.role === 'editor' && reviewable.has(info.kind);
+    const baseline = needsReview ? await latestActionId(tx) : 0;
+    if (needsReview) await sql`savepoint candidate_change`.execute(tx);
+    let proposal: { patch: Awaited<ReturnType<typeof actionDelta>>; summary: string } | undefined;
+    const value = await recordAction(tx, member.id, info, async (locked, id) => {
+      const output = await fn(locked, id);
+      const patch = await actionDelta(locked, id);
+      const changed = changedFields(patch);
+      const newRelative = info.kind === 'add' && patch.some((row) => row.table === 'people' && !row.before) &&
+        patch.every((row) => !row.before);
+      const own = needsReview && await isOwnChange(locked, member.id, changed);
+      if (needsReview && changed.length && !newRelative && !own) {
+        const action = await locked.selectFrom('actions').select('summary').where('id', '=', id).executeTakeFirstOrThrow();
+        proposal = { patch, summary: action.summary };
+      } else if (patch.length) {
+        await trackContributions(locked, member.id, id, patch, info.kind === 'undo');
+      }
+      return output;
+    });
+    if (!proposal) {
+      if (needsReview) await sql`release savepoint candidate_change`.execute(tx);
+      return { value };
+    }
+    await sql`rollback to savepoint candidate_change`.execute(tx);
+    await sql`release savepoint candidate_change`.execute(tx);
+    const patch = JSON.stringify(proposal.patch);
+    const source = informationSource(info.informationSource) ?? null;
+    const note = informationSource(info.proposalNote) ?? null;
+    const fingerprint = requestFingerprint ?? createHash('sha256').update(JSON.stringify([info.kind, baseline, source, note, proposal.patch])).digest('hex');
+    const existing = await tx.selectFrom('change_proposals').select('id').where('member_id', '=', member.id)
+      .where('revision', '=', member.revision ?? 0).where('fingerprint', '=', fingerprint).where('status', '=', 'pending').executeTakeFirst();
+    const pending = existing ?? await tx.insertInto('change_proposals').values({
+      member_id: member.id, revision: member.revision ?? 0, kind: info.kind, summary: proposal.summary, source, note,
+      undo_of: info.undoOf ?? null, baseline, patch, fingerprint,
+    }).returning('id').executeTakeFirstOrThrow();
+    return { proposalId: Number(pending.id) };
   });
+  if ('proposalId' in result && result.proposalId !== undefined) throw new SubmittedForApproval(result.proposalId);
+  return result.value as T;
 }
 
 /** A consistent, read-only view: everything read in `fn` belongs to the same moment. */

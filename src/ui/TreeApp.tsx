@@ -65,7 +65,7 @@ function Explanation({ tree, familyId }: { tree: Tree; familyId: string }) {
   );
 }
 
-export default function TreeApp({ data, start, checks: problems, storeKey, can, notice, account, requestedPerson, version, homePerson, homeNeverSet }: { data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode; requestedPerson?: string; version: number; homePerson: string | null; homeNeverSet: boolean }) {
+export default function TreeApp({ approvals, data, start, checks: problems, storeKey, can, notice, account, requestedPerson, version, homePerson, homeNeverSet }: { approvals: number; data: TreeData; start: string; checks: Check[]; storeKey: string; can: string[]; notice: string | null; account?: React.ReactNode; requestedPerson?: string; version: number; homePerson: string | null; homeNeverSet: boolean }) {
   const router = useRouter();
   const [editorMessage, setEditorMessage] = useState('');
   const baseTree = useMemo(() => fromData(data), [data]);
@@ -176,7 +176,7 @@ export default function TreeApp({ data, start, checks: problems, storeKey, can, 
     <div className="app">
       <header className="bar" ref={barRef}>
         <h1>Family tree</h1>
-        <NavLinks can={can} current="tree" />
+        <NavLinks approvals={approvals} can={can} current="tree" />
         <PersonSearch onSelect={select} />
         <div className="seg" role="group" aria-label="View">
           <button type="button" aria-pressed={mode === 'around'} onClick={() => setMode('around')}>Around a person</button>

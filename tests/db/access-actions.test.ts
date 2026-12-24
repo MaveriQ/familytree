@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { sql } from 'kysely';
-import { latestActionId, withAction } from '@/server/dal/action';
+import { latestActionId, SubmittedForApproval, withAction } from '@/server/dal/action';
 import { listHistory } from '@/server/dal/history';
 import { markDeceased } from '@/server/dal/living';
 import { withOperatorAction } from '@/server/dal/operator';
@@ -24,7 +24,7 @@ test('a removed member cannot write, even with an id the database knows', async 
   await withAction(d, owner, { kind: 'access', summary: 'remove' }, (tx) => tx.updateTable('members').set({ status: 'removed' }).where('id', '=', sam.id).execute());
   await expect(markDeceased(d, sam, ['I1'], await latestActionId(d))).rejects.toBeInstanceOf(Forbidden);
 });
-test('a role change waits for a write in progress, and the write that started first still counts', async () => {
+test('a role change waits for a submission in progress without publishing it', async () => {
   const d = await seeded('sample.ged');
   const sam = await addMember(d, { role: 'editor' });
   const held = deferred(), started = deferred();
@@ -33,13 +33,15 @@ test('a role change waits for a write in progress, and the write that started fi
     started.resolve();                                // the write now holds the lock
     await held.promise;
   });
+  const submission = write.catch((error: unknown) => error);
   await started.promise;
   const demote = withAction(d, owner, { kind: 'access', summary: 'demote' }, (tx) => tx.updateTable('members').set({ role: 'viewer' }).where('id', '=', sam.id).execute());
   await waitUntilBlocked(d);                          // the role change is queued behind the write
   held.resolve();
-  await Promise.all([write, demote]);
+  expect(await submission).toBeInstanceOf(SubmittedForApproval);
+  await demote;
   expect((await d.selectFrom('members').select('role').where('id', '=', sam.id).executeTakeFirstOrThrow()).role).toBe('viewer');
-  expect((await d.selectFrom('people').select('placeholder').where('id', '=', 'I1').executeTakeFirstOrThrow()).placeholder).toBe(true);
+  expect((await d.selectFrom('people').select('placeholder').where('id', '=', 'I1').executeTakeFirstOrThrow()).placeholder).toBe(false);
 });
 test('an access change does not make a review out of date', async () => {
   const d = await seeded('sample.ged');
