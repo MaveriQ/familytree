@@ -1,8 +1,8 @@
 # Family tree viewer
 
-A read-only web app that opens a GEDCOM file and shows the family around one person, or the whole tree, with relationship labels such as "first cousins" and "your mother's sister".
+A private family tree web app. It opens a GEDCOM file and shows the family around one person, or the whole tree, with relationship labels such as "first cousins" and "your mother's sister". Invited members sign in to browse; editors add to the tree, and the owner approves changes to what others have entered. See [Roles](#roles) and [Owner approvals](#owner-approvals).
 
-**Keep it on your own computer for now.** It has sign-in, but no HTTPS and no backups yet, so it listens on loopback only (`localhost`, this computer): both the development and the production commands do. Do not change that, and do not put it on a server, until going live is done (Plan 6).
+`npm run dev` and `npm start` listen on loopback only (`localhost`, this computer). To put the app on a server, follow [Production](#production), which adds HTTPS and off-site backups. Do not expose these commands directly.
 
 ## Start it with your own file
 
@@ -21,7 +21,7 @@ Then open <http://localhost:3000>. Optional: `FAMILY_START=I35` opens on that pe
 
 Nobody can see anything until they sign in and have been invited: see Sign-in below.
 
-Open **Settings** from the account menu to choose your default tree view or set, change, or clear **Home Person**. These preferences are saved in this browser for your account and tree.
+Open **Settings** from the account menu to choose your default tree view or set, change, or clear **Home Person**. Home Person is saved to your account; the default view is saved in this browser.
 
 For development, use `npm run dev` in place of the build and start steps.
 
@@ -92,9 +92,7 @@ docker compose exec -T db psql -U familytree -d postgres -c 'drop database famil
 
 ## Not yet
 
-- Undo, merging two people into one, editing forms and search (Plan 4).
 - Photos, zip and `.gdz` files (Plan 5).
-- Going live: HTTPS, backups and restore (Plan 6).
 - Two layout cases in the whole-tree view are still expected to fail (`test.fails` in the layout tests).
 - Character set ANSEL is refused with a message; UTF-8, UTF-16 with a byte order mark, ASCII and ANSI are read.
 
@@ -108,15 +106,51 @@ Open **More actions** (⋯) in the person panel to review a deletion or merge. E
 
 Open **Family links** to correct an existing child’s parent relationship. When adding a child, choose the family or leave the other parent unknown. Adoption and fostering can coexist with the original birth family. Editors working on the same person can save independent changes and compare conflicting values before choosing what to keep.
 
-## Editor tour
+## Roles
 
-An editor sees a short tour of the tree page on first sign-in, and can watch it again from **Settings**. Run `npm run db:migrate` before enabling this version. The last stop tells editors to set a password, so passwords must be switched on in Clerk (check the production instance as well as the development one).
+| Role | Can |
+|---|---|
+| Viewer | Browse the tree. Living people show limited details. |
+| Editor | Also add relatives and facts, edit, delete, undo, see History and Living people. Some changes wait for the owner: see below. |
+| Owner | Everything, without approval. Only the owner can import, export, merge, manage members and approve. |
 
 ## Owner approvals
 
-Run `npm run db:migrate` before enabling this version. Editors' changes to information contributed by someone else appear in **History → Pending approvals**. The rule: changing or removing what is already entered needs approval unless you added it, and so does adding to a person another member added (or to a couple, unless you added both partners). A value someone else has since rewritten is no longer yours. An editor can track their proposals in **History → My submissions**. The tree continues to show approved values while a proposal is pending. If the proposed field changes, the editor must submit a fresh proposal.
+The rule: **changing what is already entered needs the owner's approval, unless the editor is the one who entered it.** Adding to someone another member added needs approval too.
 
-Authorship tracking starts at this migration. Existing information is owner-managed. The editor who first supplies a field can correct that field directly, including when they supplied it through an approved proposal.
+| What an editor does | Approval? |
+|---|---|
+| Adds a new relative | No |
+| Adds a fact or source citation to a person they added | No |
+| Changes or removes something they added, even with several facts of one kind | No |
+| Deletes a person they added | No |
+| Adds a fact to someone another member added | **Yes** |
+| Changes or removes something another member entered, including on the editor's own person | **Yes** |
+| Adds a marriage or other couple fact where another member added either partner | **Yes** |
+| Links two people already in the tree, when they added everyone in that family | No |
+| Links people already in the tree where another member added anyone in that family | **Yes** |
+
+Ownership of information:
+
+- You own what you **add**. It stops being yours when someone else rewrites it.
+- Having a correction to someone else's value approved does not make you its owner: changing it again needs approval.
+- Imported information belongs to the member who imported it.
+- Authorship is recorded from the time approvals were enabled; anything older counts as the owner's. Where a person already had two facts of one kind before whole entries were tracked, changing either may ask for approval.
+
+While a proposal waits, the tree keeps showing the approved values. The owner decides under **History → Pending approvals**; the editor follows it under **History → My submissions**, and can attach a note for the owner when saving. If the proposed field changes in the meantime, the proposal goes stale and the editor submits a fresh one.
+
+The rule lives in `isOwnChange` (`src/server/dal/contributions.ts`), and `tests/db/approvals.test.ts` covers it.
+
+## Editor tour
+
+On first sign-in an editor gets a five-stop walkthrough of the tree page: their Home Person, adding relatives, adding facts, approvals, and setting a password. Owners and viewers do not see it.
+
+- **Skip** or Esc ends it and says where to find it again. Skip and Finish both record it as seen on the account; closing the browser midway shows it again next time.
+- Editors can replay it with **Settings → Show the tour again**.
+- The wording is in `src/ui/tour/steps.ts`.
+- The last stop tells editors to set a password, so passwords must be switched on in Clerk, in the production instance as well as the development one.
+
+After upgrading, run `npm run db:migrate`.
 
 ## Production
 
