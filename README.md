@@ -114,7 +114,7 @@ An editor sees a short tour of the tree page on first sign-in, and can watch it 
 
 ## Owner approvals
 
-Run `npm run db:migrate` before enabling this version. Editors' changes to information contributed by someone else appear in **History → Pending approvals**. An editor can track their proposals in **History → My submissions**. The tree continues to show approved values while a proposal is pending. If the proposed field changes, the editor must submit a fresh proposal.
+Run `npm run db:migrate` before enabling this version. Editors' changes to information contributed by someone else appear in **History → Pending approvals**. The rule: changing or removing what is already entered needs approval unless you added it, and so does adding to a person another member added (or to a couple, unless you added both partners). A value someone else has since rewritten is no longer yours. An editor can track their proposals in **History → My submissions**. The tree continues to show approved values while a proposal is pending. If the proposed field changes, the editor must submit a fresh proposal.
 
 Authorship tracking starts at this migration. Existing information is owner-managed. The editor who first supplies a field can correct that field directly, including when they supplied it through an approved proposal.
 

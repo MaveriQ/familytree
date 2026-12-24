@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
 import type { Database } from '@/db/schema';
-import { equalValue, reverseFields } from '@/edit/reverse-fields';
+import { canonical, equalValue, reverseFields } from '@/edit/reverse-fields';
 import type { Tx } from './action';
 
 type Row = Record<string, unknown>;
@@ -85,7 +86,32 @@ export async function origins(tx: Tx, changed: Field[]) {
   return result;
 }
 
-export async function isOwnChange(tx: Tx, actor: string, changed: Field[]) {
+/*
+ * Who entered what is remembered twice. By field (`…/@items/BIRT/…`), which works while a list holds one entry of each kind, and
+ * by whole entry (`…/@entry/<hash of its content>`), which works however many there are. An entry has a creator only while all
+ * of its content is that one person's.
+ */
+type Entry = { node?: { tag?: string } };
+const unitsOf = (row: Row | null) => (Array.isArray(row?.units) ? row.units as Entry[] : []);
+const tagOf = (entry: Entry) => entry.node?.tag ?? '';
+const entryPath = (table: string, id: unknown, entry: Entry) =>
+  JSON.stringify([table, String(id), '@entry', createHash('sha256').update(canonical(entry) ?? '').digest('hex')]);
+const holdsEntries = (table: string) => table === 'people' || table === 'families';
+
+/** The entries of `from` that `other` does not have, counting repeats. */
+function without(from: Entry[], other: Entry[]) {
+  const left = other.map((entry) => canonical(entry));
+  return from.filter((entry) => {
+    const at = left.indexOf(canonical(entry));
+    if (at < 0) return true;
+    left.splice(at, 1);
+    return false;
+  });
+}
+
+/** Whether everything this changes was entered by `actor`, and everything it adds goes on something of theirs. */
+export async function isOwnChange(tx: Tx, actor: string, patch: Delta[]) {
+  const changed = changedFields(patch);
   const parents = changed.flatMap(({ path, before }) => {
     if (before !== undefined) return [];
     const parts = JSON.parse(path) as string[];
@@ -94,41 +120,91 @@ export async function isOwnChange(tx: Tx, actor: string, changed: Field[]) {
     const key = JSON.stringify([...parts.slice(0, first + 2), '@exists']);
     return [{ path: key, before: undefined, after: true }];
   });
-  // The person or family a fact belongs to: whoever added it may go on adding facts to it.
-  const recordOf = (path: string) => {
-    const [table, id, column, items] = JSON.parse(path) as string[];
-    return (table === 'people' || table === 'families') && column === 'units' && (items === '@items' || items === undefined)
-      ? JSON.stringify([table, id, 'id']) : undefined;
+
+  // A person is theirs if they added them; a couple's record only if they added it and everyone in the couple.
+  const records = new Map<string, string[]>();
+  for (const { table, key } of patch) {
+    if (!holdsEntries(table)) continue;
+    const id = String(key.id);
+    const needed = [JSON.stringify([table, id, 'id'])];
+    if (table === 'families') {
+      const partners = await tx.selectFrom('family_partners').select('person_id').where('family_id', '=', id).execute();
+      needed.push(...partners.map(({ person_id }) => JSON.stringify(['people', person_id, 'id'])));
+    }
+    records.set(JSON.stringify([table, id]), needed);
+  }
+  const entries = patch.flatMap(({ table, key, before }) => holdsEntries(table)
+    ? unitsOf(before).map((entry) => ({ path: entryPath(table, key.id, entry), before: undefined, after: true })) : []);
+  const asked = [...records.values()].flat().map((path) => ({ path, before: undefined, after: true }));
+  const prior = await origins(tx, [...changed, ...parents, ...entries, ...asked]);
+  const theirs = (path: string) => prior.get(path)?.creator === actor;
+  const ownRecord = (table: string, id: unknown) => records.get(JSON.stringify([table, String(id)]))?.every(theirs) ?? false;
+
+  /** A list compared whole: nothing of anyone else's may go or move, and it may only grow on their own record. */
+  const ownList = ({ table, key, before, after }: Delta) => {
+    const was = unitsOf(before), now = unitsOf(after);
+    const gone = without(was, now), came = without(now, was);
+    const mine = (entry: Entry) => theirs(entryPath(table, key.id, entry));
+    const kept = without(was, gone), order = without(now, came);
+    const count = (list: Entry[], tag: string) => list.filter((entry) => tagOf(entry) === tag).length;
+    return gone.every(mine) &&
+      kept.every((entry, at) => equalValue(entry, order[at]) || mine(entry)) &&
+      (came.every((entry) => count(came, tagOf(entry)) <= count(gone, tagOf(entry))) || ownRecord(table, key.id));
   };
-  // With two facts of one kind the list is compared whole. It only adds when every earlier entry is still there, in order.
-  const onlyAdds = (before: unknown, after: unknown) => {
-    if (!Array.isArray(before) || !Array.isArray(after)) return false;
-    let next = 0;
-    return before.every((entry) => {
-      while (next < after.length && !equalValue(entry, after[next])) next++;
-      return next++ < after.length;
-    });
-  };
-  const records = changed.flatMap(({ path, before }) => {
-    const record = before === undefined || Array.isArray(before) ? recordOf(path) : undefined;
-    return record ? [{ path: record, before: undefined, after: true }] : [];
-  });
-  const prior = await origins(tx, [...changed, ...parents, ...records]);
+
   const newContainers = new Set(changed.filter(({ before }) => before === undefined).map(({ path }) => path));
-  return changed.every(({ path, before, after }) => {
-    const record = recordOf(path);
-    const ownRecord = !!record && prior.get(record)?.creator === actor;
-    if (before !== undefined) return (ownRecord && onlyAdds(before, after)) || prior.get(path)?.creator === actor;
-    if (ownRecord) return true;
+  const sources = new Set(patch.filter((row) => row.table === 'records' && !row.before).map((row) => String(row.key.id)));
+  let touchesEntries = false;
+  const own = changed.every(({ path, before }) => {
+    const [table, id, column, items, tag] = JSON.parse(path) as string[];
+    if (holdsEntries(table) && column === 'units') {
+      touchesEntries = true;
+      const delta = patch.find((row) => row.table === table && String(row.key.id) === id)!;
+      if (items === undefined) return ownList(delta);
+      const entry = items === '@items' ? unitsOf(delta.before).find((unit) => tagOf(unit) === tag) : undefined;
+      if (entry && theirs(entryPath(table, id, entry))) return true;
+      if (before === undefined && ownRecord(table, id)) return true;
+    }
+    if (table === 'records' && sources.has(id)) return true;   // a new source, judged by what cites it
+    if (before !== undefined) return theirs(path);
     const parts = JSON.parse(path) as string[];
     const first = parts.indexOf('@items');
     if (first < 0 || parts.length <= first + 2) return false;
     const parent = JSON.stringify([...parts.slice(0, first + 2), '@exists']);
-    return !newContainers.has(parent) && prior.get(parent)?.creator === actor;
+    return !newContainers.has(parent) && theirs(parent);
   });
+  return own && (!sources.size || touchesEntries);
+}
+
+/** Records the creator of each entry that appeared. One that replaces another stays theirs only if they changed their own. */
+async function trackEntries(tx: Tx, actor: string, id: number, patch: Delta[], restoring: boolean) {
+  const found = new Map<string, { path: string; creator: string | null; changed_at: number }>();
+  for (const { table, key, before, after } of patch) {
+    if (!holdsEntries(table)) continue;
+    const was = unitsOf(before), now = unitsOf(after);
+    const gone = without(was, now);
+    const prior = await origins(tx, gone.map((entry) => ({ path: entryPath(table, key.id, entry), before: undefined, after: true })));
+    for (const entry of without(now, was)) {
+      const path = entryPath(table, key.id, entry);
+      const at = gone.findIndex((old) => tagOf(old) === tagOf(entry));
+      const [replaced] = at < 0 ? [] : gone.splice(at, 1);
+      const twin = was.some((old) => equalValue(old, entry));   // two identical entries cannot be told apart
+      const kept = !replaced || prior.get(entryPath(table, key.id, replaced))?.creator === actor;
+      found.set(path, { path, creator: restoring || twin || !kept ? null : actor, changed_at: id });
+    }
+  }
+  const rows = [...found.values()];
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    await tx.insertInto('contribution_origins').values(rows.slice(offset, offset + 500)).onConflict((oc) => {
+      // Undoing brings an entry back as it was, so what is already known about it stands.
+      if (restoring) return oc.column('path').doNothing();
+      return oc.column('path').doUpdateSet((eb) => ({ creator: eb.ref('excluded.creator'), changed_at: eb.ref('excluded.changed_at') }));
+    }).execute();
+  }
 }
 
 export async function trackContributions(tx: Tx, actor: string, id: number, patch: Delta[], restoring = false) {
+  await trackEntries(tx, actor, id, patch, restoring);
   const changed = changedFields(patch);
   const previous = await origins(tx, changed);
   for (const { path, before, after } of changed) {
@@ -138,9 +214,11 @@ export async function trackContributions(tx: Tx, actor: string, id: number, patc
         .where(sql<boolean>`starts_with(path, ${descendants})`).execute();
     }
     const old = previous.get(path);
-    const creator = Array.isArray(after) ? null : before === undefined && after !== undefined
-      ? restoring ? old?.creator ?? null : actor
-      : old?.creator ?? null;
+    // Adding makes a value yours; someone else rewriting it ends that. A removal or a reordering leaves it, for undoing.
+    const creator = Array.isArray(after) ? null
+      : before === undefined && after !== undefined ? (restoring ? old?.creator ?? null : actor)
+      : path.endsWith('"@order"]') || after === undefined || old?.creator === actor ? old?.creator ?? null
+      : null;
     await tx.insertInto('contribution_origins').values({ path, creator, changed_at: id })
       .onConflict((oc) => oc.column('path').doUpdateSet({ creator, changed_at: id })).execute();
   }

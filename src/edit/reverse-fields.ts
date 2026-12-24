@@ -8,7 +8,7 @@ export interface UndoConflict {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function canonical(value: unknown): string | undefined {
+export function canonical(value: unknown): string | undefined {
   return JSON.stringify(value, (_key, item: unknown) => isRecord(item)
     ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]]))
     : item);
