@@ -29,6 +29,15 @@ async function open(page: Page, path = '/') {
   await expect(page.getByTestId('tree').locator('[data-person]').first()).toBeVisible();
 }
 const saved = (page: Page) => page.waitForResponse((r) => r.request().method() === 'POST' && r.ok());
+const gotIt = (page: Page) => card(page).getByRole('button', { name: 'Got it' }).click();
+/** Esc, which is Skip, then the popup that follows it closed. */
+async function skip(page: Page) {
+  const done = saved(page);
+  await page.keyboard.press('Escape');
+  await done;
+  await gotIt(page);
+  await expect(card(page)).toHaveCount(0);
+}
 
 test('a new editor is walked through five stops, once', async ({ page }) => {
   await open(page);
@@ -53,12 +62,29 @@ test('a new editor is walked through five stops, once', async ({ page }) => {
   await expect(card(page)).toHaveCount(0);
 });
 
-test('Escape skips for good', async ({ page }) => {
+for (const how of ['Skip', 'Escape'] as const) {
+  test(`${how} says where to watch it again, and skips for good`, async ({ page }) => {
+    await open(page);
+    await expect(card(page)).toContainText('1 of 5');
+    const done = saved(page);
+    if (how === 'Skip') await card(page).getByRole('button', { name: 'Skip' }).click();
+    else await page.keyboard.press('Escape');
+    await done;
+    await expect(card(page)).toContainText('choose Settings, then Show the tour again');
+    await expect(card(page)).not.toContainText('of 5');
+    await gotIt(page);
+    await expect(card(page)).toHaveCount(0);
+    await open(page);
+    await expect(card(page)).toHaveCount(0);
+  });
+}
+
+test('the popup alone counts as seen, and Escape closes it', async ({ page }) => {
   await open(page);
-  await expect(card(page)).toBeVisible();
   const done = saved(page);
-  await page.keyboard.press('Escape');
+  await card(page).getByRole('button', { name: 'Skip' }).click();
   await done;
+  await page.keyboard.press('Escape');
   await expect(card(page)).toHaveCount(0);
   await open(page);
   await expect(card(page)).toHaveCount(0);
@@ -116,9 +142,7 @@ test('a failing server leaves the tour usable', async ({ page }) => {
 
 test('an editor can watch it again', async ({ page }) => {
   await open(page);
-  const done = saved(page);
-  await page.keyboard.press('Escape');
-  await done;
+  await skip(page);
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Show the tour again' }).click();
   await expect(card(page)).toContainText('1 of 5');
@@ -163,23 +187,17 @@ test('the target is followed when the phone is rotated, also going back', async 
 test('afterwards the person and view asked for are still shown', async ({ page }) => {
   await open(page, '/?person=I4');
   await expect(card(page)).toBeVisible();
-  const done = saved(page);
-  await page.keyboard.press('Escape');
-  await done;
+  await skip(page);
   await expect(page.locator('[data-person="I4"]')).toHaveAttribute('aria-current', 'true');
 });
 
 test('a whole-tree default view comes back after the tour', async ({ page }) => {
   await open(page);
-  let done = saved(page);
-  await page.keyboard.press('Escape');
-  await done;
+  await skip(page);
   await page.goto('/settings');
   await page.getByRole('combobox', { name: 'Default tree view' }).selectOption('whole');
   await page.getByRole('button', { name: 'Show the tour again' }).click();
   await expect(card(page)).toBeVisible();
-  done = saved(page);
-  await page.keyboard.press('Escape');
-  await done;
+  await skip(page);
   await expect(page.getByRole('button', { name: 'Whole tree' })).toHaveAttribute('aria-pressed', 'true');
 });

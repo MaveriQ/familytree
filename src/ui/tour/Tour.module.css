@@ -10,6 +10,7 @@
 .buttons button { min-height: 36px; padding: 6px 14px; border: 1px solid #b9c6bb; border-radius: 7px; background: #fff; color: inherit; cursor: pointer; }
 .buttons button:disabled { opacity: .45; cursor: default; }
 .buttons .skip { margin-right: auto; border-color: transparent; padding-inline: 4px; text-decoration: underline; }
+.buttons .next:only-child { margin-left: auto; }
 .buttons .next { border-color: #1f6b4a; background: #1f6b4a; color: #fff; font-weight: 600; }
 .buttons button:focus-visible { outline: 2px solid #1f6b4a; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .spotlight, .card { transition: none; } }

@@ -177,6 +177,10 @@ export default function TreeApp({ approvals, data, start, checks: problems, stor
     setTab(step.tab ? { person: tourPerson, name: step.tab } : null);
     setMenu(null);
   }, [tourPerson, select]);
+  function markTourSeen() {
+    // If this fails, the tour simply shows again next time.
+    void saveTourSeen(true).then((result) => { if ('ok' in result) router.refresh(); }).catch(() => {});
+  }
   function endTour() {
     setTour(null);
     // Back to the person and view that were asked for: nothing could be picked before the tour began.
@@ -184,8 +188,6 @@ export default function TreeApp({ approvals, data, start, checks: problems, stor
     setMode(null);
     setPanelOpen(false);
     setTab(null);
-    // If this fails, the tour simply shows again next time.
-    void saveTourSeen(true).then((result) => { if ('ok' in result) router.refresh(); }).catch(() => {});
   }
 
   const currentFamily = familyDetail ? tree.families.get(familyDetail.family) : undefined;
@@ -301,7 +303,7 @@ export default function TreeApp({ approvals, data, start, checks: problems, stor
           </PersonPanel>
         </aside>
       </div>
-      {mounted && tour && <Tour steps={tour.steps} onStep={showStop} onClose={endTour} />}
+      {mounted && tour && <Tour steps={tour.steps} onStep={showStop} onSeen={markTourSeen} onClose={endTour} />}
       {menu && <div className="tree-menu" ref={menuRef} role="group" aria-label="Tree actions"
         style={{ left: Math.max(4, Math.min(menu.x, window.innerWidth - 230)), top: Math.max(4, Math.min(menu.y, window.innerHeight * 0.55 - 8)) }}
         onKeyDown={(event) => {

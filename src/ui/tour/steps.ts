@@ -1,5 +1,5 @@
 export interface TourStep {
-  id: 'home' | 'add' | 'facts' | 'approval' | 'password';
+  id: 'home' | 'add' | 'facts' | 'approval' | 'password' | 'skipped';
   /** CSS selector of what the stop points at. */
   target: string;
   title: string;
@@ -26,3 +26,9 @@ export function tourSteps({ id, isHome }: { id: string; isHome: boolean }): Tour
       body: 'To skip the emailed code each time, open your account button and set a password under Manage account → Security.' },
   ];
 }
+
+/** Shown in place of the next stop when the tour is skipped, so it is not lost for good. */
+export const SKIPPED: TourStep = {
+  id: 'skipped', target: '[data-tour="account"]', tab: null, panel: false, title: 'Watch it any time',
+  body: 'To see this walkthrough again, open your account button, choose Settings, then Show the tour again.',
+};

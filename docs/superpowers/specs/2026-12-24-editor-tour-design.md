@@ -16,6 +16,7 @@ Show a new editor, who is reasonably tech savvy, what they can do, by pointing a
 - Starts by itself on the tree page for an editor who has not seen it.
 - Dims the page, highlights one element, and shows a card with the step number, Back, Next and Skip. The highlight glides between stops; no motion if the device asks for reduced motion.
 - Esc means Skip. Keyboard focus stays in the card.
+- Skip is followed by a short popup saying the tour can be watched again from Settings. Finish is not.
 - Works on desktop and phone. On a phone the person panel opens for the stops that need it.
 - Finish or Skip marks it seen. Closing the browser midway shows it again next time.
 - Settings has "Show the tour again", for editors only.
