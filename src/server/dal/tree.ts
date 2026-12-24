@@ -129,16 +129,17 @@ export async function saveStored(tx: Tx, before: StoredTree, after: StoredTree):
   }
 }
 
-export interface TreeView { data: TreeData; start: string; checks: Check[]; storeKey: string; version: number; can: Action[]; homePerson: string | null; homeNeverSet: boolean }
+export interface TreeView { data: TreeData; start: string; checks: Check[]; storeKey: string; version: number; can: Action[]; homePerson: string | null; homeNeverSet: boolean; showTour: boolean }
 
 /** What this member may see of the tree, or null when there is no tree yet. */
 export async function readTreeFor(d: Kysely<Database>, member: Member): Promise<TreeView | null> {
-  const { stored, info, version, home } = await readSnapshot(d, async (tx) => ({
+  const { stored, info, version, mine } = await readSnapshot(d, async (tx) => ({
     stored: await loadStored(tx),
     info: await tx.selectFrom('tree_info').select(['store_key', 'start_person']).where('id', '=', 1).executeTakeFirstOrThrow(),
     version: await latestActionId(tx),
-    home: (await tx.selectFrom('members').select('home_person').where('id', '=', member.id).executeTakeFirstOrThrow()).home_person ?? null,
+    mine: await tx.selectFrom('members').select(['home_person', 'tour_seen_at']).where('id', '=', member.id).executeTakeFirstOrThrow(),
   }));
+  const home = mine.home_person ?? null;
   const tree = storedToTree(stored);
   const a = accessFor(member, tree);
   if (!a.can('read')) throw new Forbidden();
@@ -152,6 +153,7 @@ export async function readTreeFor(d: Kysely<Database>, member: Member): Promise<
     // The browser's "This is me" is kept per member; the key reveals no member id.
     storeKey: createHash('sha256').update(`${info.store_key}:${member.id}`).digest('hex').slice(0, 24),
     version, can: ALL_ACTIONS.filter((x) => a.can(x)),
+    showTour: member.role === 'editor' && !mine.tour_seen_at,
   };
 }
 

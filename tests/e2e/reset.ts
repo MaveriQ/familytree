@@ -24,7 +24,8 @@ export async function resetE2eDatabase(url: string | undefined = process.env.E2E
       await sql`alter table tree_info enable trigger user`.execute(tx);
     });
     await activateTestMembers(d);   // the three test members, each with a test account, and nobody else
-    await sql`update members set home_person = null`.execute(d);   // a Home Person only, which needs no action
+    // Neither needs an action. The tour counts as seen, so it covers no other test's page.
+    await sql`update members set home_person = null, tour_seen_at = now()`.execute(d);
     await importIntoEmptyTree(d, { id: 'local-owner', name: 'Local owner', role: 'owner' }, 'sample.ged', readFileSync('tests/fixtures/sample.ged'), false);
   } finally {
     await d.destroy();
