@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { saveHomePerson } from '@/app/settings/actions';
+import { saveHomePerson, saveTourSeen } from '@/app/settings/actions';
 import PersonSearch from './editor/PersonSearch';
 import { defaultViewKey, selfKey, store, useStored } from './tree-preferences';
 import { useBrowserHomePerson } from './useBrowserHomePerson';
 
-export default function SettingsForm({ storeKey, people, homePerson, homeNeverSet }: { storeKey: string; people: Record<string, string>; homePerson: string | null; homeNeverSet: boolean }) {
+export default function SettingsForm({ storeKey, people, homePerson, homeNeverSet, canReplayTour }: { canReplayTour: boolean; storeKey: string; people: Record<string, string>; homePerson: string | null; homeNeverSet: boolean }) {
   const router = useRouter();
   const [error, setError] = useState('');
   const viewKey = defaultViewKey(storeKey);
@@ -20,6 +20,14 @@ export default function SettingsForm({ storeKey, people, homePerson, homeNeverSe
     try {
       const r = await saveHomePerson(id);
       if ('error' in r) setError(r.error); else router.refresh();
+    } catch { setError('That did not work. Check your connection and try again.'); }
+  }
+
+  async function replay() {
+    setError('');
+    try {
+      const r = await saveTourSeen(false);
+      if ('error' in r) setError(r.error); else router.push('/');
     } catch { setError('That did not work. Check your connection and try again.'); }
   }
 
@@ -41,8 +49,9 @@ export default function SettingsForm({ storeKey, people, homePerson, homeNeverSe
         <p role="status" dir="auto">{person ? `Selected person: ${person}` : 'No person selected'}</p>
         <PersonSearch onSelect={(id) => { if (Object.hasOwn(people, id)) void save(id); }} />
         {person && <button type="button" onClick={() => void save(null)}>Clear selection</button>}
-        {error && <p role="alert">{error}</p>}
       </section>
+      {canReplayTour && <p><button type="button" onClick={() => void replay()}>Show the tour again</button></p>}
+      {error && <p role="alert">{error}</p>}
     </>
   );
 }

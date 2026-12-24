@@ -113,3 +113,23 @@ test('a failing server leaves the tour usable', async ({ page }) => {
   await open(page);
   await expect(card(page)).toContainText('1 of 5');
 });
+
+test('an editor can watch it again', async ({ page }) => {
+  await open(page);
+  const done = saved(page);
+  await page.keyboard.press('Escape');
+  await done;
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Show the tour again' }).click();
+  await expect(card(page)).toContainText('1 of 5');
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('only editors are offered it', async ({ page, context }) => {
+  for (const who of ['owner', 'viewer'] as const) {
+    await as(context, who);
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { name: 'Home Person' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Show the tour again' })).toHaveCount(0);
+  }
+});

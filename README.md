@@ -108,6 +108,10 @@ Open **More actions** (⋯) in the person panel to review a deletion or merge. E
 
 Open **Family links** to correct an existing child’s parent relationship. When adding a child, choose the family or leave the other parent unknown. Adoption and fostering can coexist with the original birth family. Editors working on the same person can save independent changes and compare conflicting values before choosing what to keep.
 
+## Editor tour
+
+An editor sees a short tour of the tree page on first sign-in, and can watch it again from **Settings**. Run `npm run db:migrate` before enabling this version. The last stop tells editors to set a password, so passwords must be switched on in Clerk (check the production instance as well as the development one).
+
 ## Owner approvals
 
 Run `npm run db:migrate` before enabling this version. Editors' changes to information contributed by someone else appear in **History → Pending approvals**. An editor can track their proposals in **History → My submissions**. The tree continues to show approved values while a proposal is pending. If the proposed field changes, the editor must submit a fresh proposal.
