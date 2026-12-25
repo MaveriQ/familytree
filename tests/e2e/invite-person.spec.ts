@@ -104,3 +104,25 @@ test('a person removed before sending loses the check', async ({ page, context }
   await expect(page.getByText('That person is no longer in the tree. Pick them again.')).toBeVisible();
   await expect(f.check).toHaveCount(0);
 });
+
+test('on a phone, the result of sending shows just below the button', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await signIn(context, 'owner');
+  const f = await form(page);
+  await f.name.fill('Zzyzx Nobody');
+  await expect(f.cross).toBeVisible();
+  await page.getByLabel('Email address').fill('zz@example.com');
+  const sendAndFind = async (text: string) => {
+    await f.send.click();
+    const message = page.getByText(text);
+    await expect(message).toBeInViewport();
+    const button = (await f.send.boundingBox())!, box = (await message.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(button.y + button.height);
+    expect(box.y - (button.y + button.height)).toBeLessThan(60);
+  };
+  await sendAndFind('Invitation sent to zz@example.com.');
+  await f.name.fill('Zzyzx Again');
+  await expect(f.cross).toBeVisible();
+  await page.getByLabel('Email address').fill('zz@example.com');
+  await sendAndFind('zz@example.com has already been invited.');
+});

@@ -56,3 +56,19 @@ test('when the email service fails, the owner gets a plain message and nothing i
   } finally { spy.mockRestore(); quiet.mockRestore(); }
   expect(await db().selectFrom('members').select('id').where('email', '=', 'sam@example.com').execute()).toEqual([]);
 });
+
+test('when the email service rejects the invitation, the owner is told to check the address and the reason is logged without it', async () => {
+  signInAs('test-owner');
+  const rejected = Object.assign(new Error('Unprocessable Entity'), {
+    status: 422, clerkTraceId: 'trace_1',
+    errors: [{ code: 'form_param_format_invalid', message: 'is invalid', longMessage: 'Sam@Example.com is not a valid email address.', meta: { paramName: 'email_address' } }],
+  });
+  const spy = vi.spyOn(testInviteSender, 'send').mockRejectedValue(rejected);
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    expect(await invite('Sam Example', 'sam@example.com', 'viewer')).toEqual({ error: "The sign-in service didn't accept the invitation. Check the email address and try again." });
+    const logged = log.mock.calls.flat().join(' ');
+    for (const part of ['Unprocessable Entity', '422', 'form_param_format_invalid', 'email_address', 'is not a valid email address', 'trace_1']) expect(logged).toContain(part);
+    expect(logged.toLowerCase()).not.toContain('sam@example.com');
+  } finally { spy.mockRestore(); log.mockRestore(); }
+});

@@ -9,13 +9,29 @@ import { assertCan, Forbidden } from '@/server/dal/tree';
 
 type Done = { message: string } | { error: string };
 
+interface Rejection { status?: number; clerkTraceId?: string; errors?: { code?: string; message?: string; longMessage?: string; meta?: { paramName?: string } }[] }
+
+/** What the log keeps of a failure: Clerk's status, codes and explanations, with any email address taken out. */
+function reason(e: unknown): string {
+  const { status, clerkTraceId, errors = [] } = (e ?? {}) as Rejection;
+  return [
+    e instanceof Error ? e.message : String(e),
+    status && `status ${status}`,
+    ...errors.map((x) => [x.code, x.meta?.paramName, x.longMessage ?? x.message].filter(Boolean).join(': ')),
+    clerkTraceId && `trace ${clerkTraceId}`,
+  ].filter(Boolean).join(' | ').replace(/[^\s@"'<>]+@[^\s@"'<>]+/g, '[email]');
+}
+
 /** Runs one owner-only change. The permission is checked first, so a refusal never depends on how sign-in is configured. */
 async function run(work: Parameters<typeof asMember<string>>[0]): Promise<Done> {
   try {
     return { message: await asMember(async (d, m) => { assertCan(m, 'members'); return work(d, m); }) };
   } catch (e) {
     if (e instanceof Forbidden || e instanceof AccessError) return { error: e.message };
-    console.error('members action failed:', e instanceof Error ? e.message : e);   // the email service, or the network
+    console.error('members action failed:', reason(e));   // the email service, or the network
+    const { status } = (e ?? {}) as Rejection;
+    // Trying again cannot help when the request itself was refused.
+    if (status === 400 || status === 422) return { error: "The sign-in service didn't accept the invitation. Check the email address and try again." };
     return { error: "The invitation couldn't be sent just now. Try again in a minute." };
   }
 }
