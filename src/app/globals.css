@@ -148,6 +148,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .editor-fields label:has(input:not([type=checkbox]), textarea, select) { display: grid; gap: .2rem; }
 .editor-fields ul { padding-inline-start: 1rem; }
 .editor-fields li { margin-block: .3rem; }
+.editor-fields button.compact { justify-self: start; }
 .editor-buttons { display: flex; flex-wrap: wrap; gap: .35rem; }
 .tree-menu { position: fixed; z-index: 100; display: grid; gap: .25rem; width: min(225px, calc(100vw - 8px)); max-height: 45vh; overflow: auto; padding: .5rem; background: white; color: #19281f; border: 1px solid #d4dfd8; border-radius: 10px; box-shadow: 0 5px 22px #173c2824; overflow-wrap: anywhere; }
 .tree-menu strong { padding: 5px 9px; }

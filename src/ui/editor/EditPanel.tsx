@@ -196,7 +196,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
   const [parentLink, setParentLink] = useState<ParentLink | ''>('');
   const [marriage, setMarriage] = useState<'married' | 'not-married' | 'not-stated'>('married');
   const [existing, setExisting] = useState('');
-  const [separatePerson, setSeparatePerson] = useState(false);
+  const [repeated, setRepeated] = useState<{ another: boolean } | null>(null);   // the save that found the name taken
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const choices = tree && anchor ? [...tree.families.values()].filter((entry) =>
@@ -206,9 +206,10 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
   const parentFamily = relation === 'parent' ? choices.find((item) => item.id === family) ??
     (choices.length === 1 ? choices[0] : undefined) : undefined;
 
-  async function save(another: boolean) {
+  async function save(another: boolean, separatePerson = false) {
     setBusy(true);
     setMessage('');
+    setRepeated(null);
     try {
       const input = { anchor, relation, name, sex: !existing && sex !== 'U' ? sex : undefined, existing: existing || undefined,
         family: family && family !== 'unknown' ? family : undefined,
@@ -220,6 +221,7 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
       const result = await saveRelative({ ...input, requestId: attempt.current.id }, version);
       if (!result.ok) {
         setMessage(result.error);
+        if (result.error.startsWith('A person already uses')) setRepeated({ another });
         if (result.proposalId) {
           setName('');
           setExisting('');
@@ -233,7 +235,6 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
       setProposalNote('');
       setSex('U');
       setExisting('');
-      setSeparatePerson(false);
       setMessage('Saved.');
       if (!another) onSaved?.(result.value);
       router.refresh();
@@ -277,18 +278,18 @@ export function AddPerson({ tree, anchor, version, relationship, onSaved }: {
     </select></label>}
     {existing ? <p>Link {tree?.people.get(existing)?.name} <button type="button" onClick={() => setExisting('')}>Clear</button></p> :
       <>
-        <label>Name <input required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); setSeparatePerson(false); }} /></label>
+        <label>Name <input required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); if (repeated) { setRepeated(null); setMessage(''); } }} /></label>
         <label>Sex <select value={sex} onChange={(event) => {
           if (isSexCode(event.target.value)) setSex(event.target.value);
         }}><SexOptions /></select></label>
       </>}
-    {message.startsWith('A person already uses') && <label><input type="checkbox" checked={separatePerson} onChange={(event) => setSeparatePerson(event.target.checked)} />Create a different person</label>}
-    {anchor && <PersonSearch onSelect={setExisting} />}
+    {anchor && <PersonSearch onSelect={(id) => { setExisting(id); setRepeated(null); setMessage(''); }} />}
     <InformationSourceField value={source} onChange={setSource} />
     <label>Note for owner (optional) <input maxLength={400} value={proposalNote} onChange={(event) => setProposalNote(event.target.value)} /></label>
     <div><button disabled={busy}>Save</button>
       {anchor && <button type="button" disabled={busy || (!name.trim() && !existing)} onClick={() => void save(true)}>Save and add another</button>}
     </div>
     <p role="status">{message}</p>
+    {repeated && <button type="button" className="compact" disabled={busy} onClick={() => void save(repeated.another, true)}>Save as a new person</button>}
   </form>;
 }
